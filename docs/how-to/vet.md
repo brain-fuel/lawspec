@@ -16,17 +16,17 @@ it, so git records who signed.
 
 Rice's Tax and canon must be one canon minor version: Rice's Tax 0.4.3 is
 built against canon 0.2.3 and accepts any canon 0.2.x, and `canon.yaml` names
-0.2.5 under `canon`. Check out canon at that version (tag `v0.2.5`) and Rice's
+0.2.6 under `canon`. Check out canon at that version (tag `v0.2.6`) and Rice's
 Tax beside it, where its
 `stack.yaml` expects `../canon`, build both, and point the two variables at
 them:
 
 ```sh
-git clone https://github.com/brain-fuel/canon && (cd canon && stack build)
+git clone --branch v0.2.6 https://github.com/brain-fuel/canon && (cd canon && stack build)
 git clone https://github.com/brain-fuel/ricestax && (cd ricestax && stack build)
 export CANON_HOME=$PWD/canon
 export RICESTAX_HOME=$PWD/ricestax
-stack run lawspec-dev -- canon version   # canon 0.2.5
+stack run lawspec-dev -- canon version   # canon 0.2.6
 ```
 
 `lawspec-dev tax` links `.canon` to `CANON_HOME`, as `lawspec-dev canon`
@@ -46,6 +46,12 @@ and what is owed under `canonical_exemptions.yaml`. It also raises Rice's Tax's
 What queue, a row per unit that needs a comment, which the `name` exemption
 keeps out of this release's work. Run it again after you write or change
 comments; a row whose text changed after its verdict is pending again.
+
+To see only the material a branch or a commit changed, scope the check to a
+diff: `make canon-diff` compares with main, committed or not, and
+`stack run lawspec-dev -- canon vet --base main` lists only the changed
+material that needs a verdict. `--staged` and `--unstaged` compare HEAD with the
+index and the index with the working tree.
 
 ## 2. Open the review page
 
