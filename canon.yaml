@@ -1,5 +1,5 @@
 version: 0.36.4
-canon: 0.2.5
+canon: 0.2.6
 registry: canonical_refs.yaml
 decisions: canonical_decisions.yaml
 exemptions: canonical_exemptions.yaml

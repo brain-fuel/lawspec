@@ -14,7 +14,7 @@ DEV_CACHE := $(if $(LAWSPEC_DEV_CACHE),$(LAWSPEC_DEV_CACHE),$(HOME)/.cache/lawsp
 .DEFAULT_GOAL := help
 .PHONY: help build generate generate-check wasm component test integrity boundaries check parity artifact-targets lock \
         smoke smoke-release package acceptance lessons ci ci-fresh ci-core ci-affected examples editor-test docs docs-check \
-        docs-serve docs-deploy canon assess tax audit bump version release-check release-bundle publish clean clean-all
+        docs-serve docs-deploy canon canon-diff assess tax audit bump version release-check release-bundle publish clean clean-all
 
 help: ## List the tasks
 	@awk -F':.*## ' '/^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -115,6 +115,10 @@ docs-check: ## Compile every documentation snippet and check links
 
 canon: ## Check the canonical format with canon (needs CANON_HOME)
 	$(DEV) canon check
+
+BASE ?= main
+canon-diff: ## Check only what changed since BASE (default main), committed or not (needs CANON_HOME)
+	$(DEV) canon check --base $(BASE)
 
 assess: ## Rice's Tax: record every pending row, report what is owed (RICESTAX_HOME, CANON_HOME)
 	$(DEV) tax assess

@@ -82,6 +82,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `ricestax@0.4.3` from npm into the user cache and checks its SHA-256. The
   npm host reports instead of choosing, and the core runs `canon.exe` from a
   bundle on Windows.
+- For contributors, LawSpec checks its canonical format with canon 0.2.6, and
+  the native Canon bundles are built from it. A file not yet committed is
+  reported, informationally, instead of failing the `canon` step, and
+  `make canon-diff` (or `lawspec-dev canon check --base <rev>`, `--staged`,
+  `--unstaged`) reports only the findings on what changed.
 
 ## [0.36.4] - 2026-11-24
 

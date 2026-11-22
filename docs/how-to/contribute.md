@@ -606,9 +606,11 @@ canon reads the grammars of a canon checkout. Build one, then point
 `CANON_HOME` at it:
 
 ```sh
-git clone https://github.com/brain-fuel/canon && (cd canon && stack build)
+git clone --branch v0.2.6 https://github.com/brain-fuel/canon && (cd canon && stack build)
 export CANON_HOME=$PWD/canon
 make canon                                  # canon check
+make canon-diff                             # only what changed since main; BASE=<rev> for another
+stack run lawspec-dev -- canon check --staged     # only what the next commit carries
 stack run lawspec-dev -- canon ingest       # record new material as pending
 stack run lawspec-dev -- canon vet          # list what needs a verdict
 ```
@@ -618,7 +620,8 @@ stack run lawspec-dev -- canon vet          # list what needs a verdict
 check runs `canon check` as its `canon` step, and skips it with a message when
 `CANON_HOME` is not set. ref:DEC-canon-from-a-checkout `canon.yaml` names under
 `canon` the canon version the vetting files were written with; use a checkout
-of that version. Verdicts are given on Rice's Tax's review page, `make tax`;
+of that version. A file not yet committed is reported as such, informationally,
+and its material has no author or date until it is. Verdicts are given on Rice's Tax's review page, `make tax`;
 see [Vet the canonical material](vet.md).
 
 ## Releasing
