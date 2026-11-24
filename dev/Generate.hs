@@ -393,7 +393,10 @@ versionedFiles =
   , ("hosts/jvm/pom.xml", wrapped "    <revision>" "-SNAPSHOT</revision>")
   , ("hosts/jvm/gradle-plugin/gradle.properties", wrapped "version=" "-SNAPSHOT")
   , ("hosts/jvm/samples/maven-java/pom.xml", wrapped "    <lawspec.version>" "-SNAPSHOT</lawspec.version>")
-  , ("hosts/jvm/samples/gradle-kotlin/build.gradle.kts", wrapped "  id(\"dev.goforge.lawspec\") version \"" "-SNAPSHOT\"") ]
+  , ("hosts/jvm/samples/gradle-kotlin/build.gradle.kts", wrapped "  id(\"dev.goforge.lawspec\") version \"" "-SNAPSHOT\"")
+  -- The pip package (hosts/python); wheels and the sdist take the version
+  -- from here or from tools/package-wheel.py --version.
+  , ("hosts/python/pyproject.toml", wrapped "version = \"" "\"") ]
   where
     lineValue prefix old new = unlines . map (\l -> if l == prefix ++ old then prefix ++ new else l) . lines
     wrapped prefix suffix old new = unlines . map (\l -> if l == prefix ++ old ++ suffix then prefix ++ new ++ suffix else l) . lines
@@ -451,7 +454,7 @@ bumpCommand [new] = do
   generateCommand []
   putStrLn ("Version " ++ old ++ " -> " ++ new ++ ". Add a CHANGELOG.md section, then run make wasm and, after packing the native packages, make lock.")
   where
-    currentVersionPages = ["docs" </> "how-to" </> page | page <- ["release.md", "install-go.md", "install-maven.md", "install-gradle.md"]]
+    currentVersionPages = ["docs" </> "how-to" </> page | page <- ["release.md", "install-go.md", "install-maven.md", "install-gradle.md", "install-python.md"]]
     semver v = case splitDots v of
       [a, b, c] -> all (\p -> not (null p) && all isDigit p) [a, b, c]
       _ -> False
