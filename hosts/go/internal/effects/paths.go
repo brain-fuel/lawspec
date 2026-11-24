@@ -1,6 +1,9 @@
 package effects
 
-import "path/filepath"
+import (
+	"path/filepath"
+	goruntime "runtime"
+)
 
 // realpath resolves a path to its canonical absolute form, as POSIX
 // realpath(3) does: every symbolic link resolved and every component
@@ -20,5 +23,5 @@ func (e *Effects) realpath(r *request) (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	return object{"path": canonical}, nil
+	return object{"path": CorePath(goruntime.GOOS, canonical)}, nil
 }

@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"strings"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
@@ -231,7 +232,7 @@ func (h *Host) Main(ctx context.Context, argv []string, cwd string) (Outcome, er
 	invocation := map[string]any{
 		"abi":   effects.ABI,
 		"argv":  argv,
-		"cwd":   cwd,
+		"cwd":   effects.CorePath(goruntime.GOOS, cwd),
 		"build": h.build,
 		"host":  map[string]string{"kind": "go", "version": goruntime.Version()},
 	}
@@ -240,14 +241,14 @@ func (h *Host) Main(ctx context.Context, argv []string, cwd string) (Outcome, er
 		if err != nil {
 			return Outcome{}, err
 		}
-		invocation["resources"] = resources
+		invocation["resources"] = effects.CorePath(goruntime.GOOS, resources)
 	}
 	canon, err := canonTool(h.config.canon, goruntime.GOOS, goruntime.GOARCH, os.UserCacheDir)
 	if err != nil {
 		return Outcome{}, err
 	}
 	if canon != nil {
-		invocation["tools"] = map[string]any{"canon": canon}
+		invocation["tools"] = map[string]any{"canon": canonForCore(canon, goruntime.GOOS)}
 	}
 	return h.run(ctx, invocation)
 }
@@ -264,7 +265,7 @@ func canonTool(bundle, goos, goarch string, userCacheDir func() (string, error))
 			return nil, err
 		}
 		return map[string]any{
-			"command": []string{filepath.Join(canon, "canon")},
+			"command": []string{filepath.Join(canon, executableName(goos, "canon"))},
 			"presets": filepath.Join(canon, "presets"),
 		}, nil
 	}
@@ -283,6 +284,45 @@ func canonTool(bundle, goos, goarch string, userCacheDir func() (string, error))
 	return map[string]any{
 		"download": map[string]string{"platform": platform, "cache": cache},
 	}, nil
+}
+
+// executableName is a program's file name on an operating system: Windows
+// runs only files named .exe (or a batch file's .cmd or .bat).
+func executableName(goos, name string) string {
+	if goos == "windows" && !strings.HasSuffix(strings.ToLower(name), ".exe") {
+		return name + ".exe"
+	}
+	return name
+}
+
+// canonForCore is a tools.canon value with its paths in the core's form
+// (effects.CorePath), which differs from the native one on Windows only.
+func canonForCore(canon map[string]any, goos string) map[string]any {
+	converted := map[string]any{}
+	for key, value := range canon {
+		switch typed := value.(type) {
+		case string:
+			converted[key] = effects.CorePath(goos, typed)
+		case []string:
+			paths := make([]string, len(typed))
+			for i, entry := range typed {
+				paths[i] = effects.CorePath(goos, entry)
+			}
+			converted[key] = paths
+		case map[string]string:
+			paths := map[string]string{}
+			for name, entry := range typed {
+				if name == "cache" {
+					entry = effects.CorePath(goos, entry)
+				}
+				paths[name] = entry
+			}
+			converted[key] = paths
+		default:
+			converted[key] = value
+		}
+	}
+	return converted
 }
 
 // canonPlatforms are the platforms a Canon package is published for, by

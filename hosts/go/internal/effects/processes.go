@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -43,6 +44,28 @@ func lookPath(program string, environment []string) (string, error) {
 	return "", newError(kindNotFound, "spawn %s ENOENT: executable file not found in PATH", program)
 }
 
+// planSpawn is the program to start, its argv and, on Windows for a batch
+// file, the verbatim command line.
+func planSpawn(argv, environment []string, directory string) (program string, args []string, commandLine string, err error) {
+	if !isWindows(goruntime.GOOS) {
+		program, err = lookPath(argv[0], environment)
+		return program, argv, "", err
+	}
+	exists := func(file string) bool {
+		info, err := os.Stat(file)
+		return err == nil && info.Mode().IsRegular()
+	}
+	plan, err := windowsInvocationOf(argv, environment, directory, exists)
+	var missing *notFoundError
+	switch {
+	case errors.As(err, &missing):
+		return "", nil, "", newError(kindNotFound, "%s", missing.Error())
+	case err != nil:
+		return "", nil, "", newError(kindInvalid, "%s", err.Error())
+	}
+	return plan.File, plan.Arguments, plan.CommandLine, nil
+}
+
 // spawn starts argv[0] without a shell in cwd. A null env inherits the
 // host's environment; an object replaces it. stdin is written and then
 // closed.
@@ -68,11 +91,12 @@ func (e *Effects) spawn(r *request) (object, error) {
 			return nil, err
 		}
 	}
-	program, err := lookPath(r.Argv[0], environment)
+	program, args, commandLine, err := planSpawn(r.Argv, environment, directory)
 	if err != nil {
 		return nil, err
 	}
-	cmd := &exec.Cmd{Path: program, Args: r.Argv, Dir: directory, Env: environment}
+	cmd := &exec.Cmd{Path: program, Args: args, Dir: directory, Env: environment}
+	setCommandLine(cmd, commandLine)
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

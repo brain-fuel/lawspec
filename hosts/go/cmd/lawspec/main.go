@@ -5,6 +5,8 @@
 // message saying so. The core is this release's, downloaded and verified
 // into the user cache directory on first use (lawspec.New;
 // LAWSPEC_CORE_REGISTRY names another HTTPS npm registry to take it from).
+// A build with the embedcore tag (tools/build-go-host.sh) carries the core
+// itself, verified against the same SHA-256, and downloads nothing.
 // LAWSPEC_HOST_CORE names a core module to run instead, unchecked (a core
 // built from source), LAWSPEC_COMPILE_WORKERS, a whole number, caps the
 // goroutines that compile it (0 or less, or unset, is every CPU the process
