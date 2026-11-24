@@ -12,6 +12,9 @@ module Publish.Bundle
     parseManifest,
     encodeManifest,
     verifyManifest,
+    manifestShapeProblems,
+    assetNameOf,
+    entryFor,
     parseRecords,
     verifyRecords,
     loadRecords,
@@ -39,9 +42,21 @@ data Entry = Entry
   { entryPath :: FilePath,
     entrySha256 :: String,
     entrySize :: Integer,
-    entryChannel :: String
+    entryChannel :: String,
+    -- | the file's name as a release asset: flat and unique, derived from
+    -- the path (see 'assetNameOf')
+    entryAsset :: String
   }
   deriving (Eq, Show)
+
+-- | A release asset's name for a bundle path: GitHub assets are flat, so
+-- the directory separators become dots (@npm/a.tgz@ is @npm.a.tgz@).
+assetNameOf :: FilePath -> String
+assetNameOf = map (\c -> if c == '/' then '.' else c)
+
+-- | The manifest entry of a file.
+entryFor :: FilePath -> String -> Integer -> Entry
+entryFor path sha size = Entry path sha size (channelOfPath path) (assetNameOf path)
 
 data Manifest = Manifest
   { manifestVersion :: String,
@@ -65,9 +80,7 @@ data Actual = Actual
 data Bundle = Bundle
   { bundleRoot :: FilePath,
     bundleManifest :: Manifest,
-    bundleActuals :: M.Map FilePath Actual,
-    -- | lawspec-<v>-release.tar, when this bundle came with one
-    bundleTar :: Maybe FilePath
+    bundleActuals :: M.Map FilePath Actual
   }
   deriving (Show)
 
@@ -79,8 +92,11 @@ parseManifest bytes = A.eitherDecodeStrict bytes >>= A.parseEither parser
       commit <- o A..: "commit"
       files <- o A..: "files" >>= mapM entry
       pure (Manifest version commit files)
-    entry = A.withObject "file" $ \o ->
-      Entry <$> o A..: "path" <*> o A..: "sha256" <*> o A..: "size" <*> o A..: "channel"
+    -- A manifest from before release assets were per file names none; the
+    -- name is then the derived one.
+    entry = A.withObject "file" $ \o -> do
+      path <- o A..: "path"
+      Entry path <$> o A..: "sha256" <*> o A..: "size" <*> o A..: "channel" <*> (o A..:? "asset" A..!= assetNameOf path)
 
 encodeManifest :: Manifest -> BL.ByteString
 encodeManifest m =
@@ -89,7 +105,7 @@ encodeManifest m =
       [ "version" A..= manifestVersion m,
         "commit" A..= manifestCommit m,
         "files"
-          A..= [ A.object ["path" A..= entryPath e, "sha256" A..= entrySha256 e, "size" A..= entrySize e, "channel" A..= entryChannel e]
+          A..= [ A.object ["path" A..= entryPath e, "sha256" A..= entrySha256 e, "size" A..= entrySize e, "channel" A..= entryChannel e, "asset" A..= entryAsset e]
                | e <- manifestFiles m
                ]
       ]
@@ -103,6 +119,29 @@ channelOfPath = takeWhile (/= '/')
 -- for this version and the tag's commit, with safe, channel-consistent paths.
 verifyManifest :: String -> String -> Manifest -> M.Map FilePath Actual -> [String]
 verifyManifest version commit manifest actuals =
+  manifestShapeProblems version commit manifest
+    ++ concatMap actualProblems (manifestFiles manifest)
+    ++ [ "file not in manifest.json: " ++ p
+       | p <- M.keys actuals,
+         p `notElem` map entryPath (manifestFiles manifest)
+       ]
+  where
+    actualProblems e = case M.lookup (entryPath e) actuals of
+      Nothing -> ["missing file " ++ entryPath e]
+      Just a ->
+        [ "size of " ++ entryPath e ++ " is " ++ show (actualSize a) ++ ", manifest says " ++ show (entrySize e)
+        | actualSize a /= entrySize e
+        ]
+          ++ [ "SHA-256 of " ++ entryPath e ++ " is " ++ actualSha256 a ++ ", manifest says " ++ entrySha256 e
+             | actualSha256 a /= entrySha256 e
+             ]
+
+-- | What a manifest must satisfy before any file is fetched or written: it
+-- is for this version and the tag's commit, every path is safe and in its
+-- channel's directory, and every asset name is the path's flat name, unique
+-- and not the manifest's own.
+manifestShapeProblems :: String -> String -> Manifest -> [String]
+manifestShapeProblems version commit manifest =
   [ "manifest.json is for version " ++ manifestVersion manifest ++ ", not " ++ version
   | manifestVersion manifest /= version
   ]
@@ -114,9 +153,9 @@ verifyManifest version commit manifest actuals =
        | (p, n) <- M.toList (M.fromListWith (+) [(entryPath e, 1 :: Int) | e <- manifestFiles manifest]),
          n > 1
        ]
-    ++ [ "file not in manifest.json: " ++ p
-       | p <- M.keys actuals,
-         p `notElem` map entryPath (manifestFiles manifest)
+    ++ [ "duplicate asset name " ++ a
+       | (a, n) <- M.toList (M.fromListWith (+) [(entryAsset e, 1 :: Int) | e <- manifestFiles manifest]),
+         n > 1
        ]
   where
     entryProblems e =
@@ -126,15 +165,10 @@ verifyManifest version commit manifest actuals =
         ++ [ "manifest channel " ++ entryChannel e ++ " does not match the directory of " ++ entryPath e
            | entryChannel e /= channelOfPath (entryPath e)
            ]
-        ++ case M.lookup (entryPath e) actuals of
-          Nothing -> ["missing file " ++ entryPath e]
-          Just a ->
-            [ "size of " ++ entryPath e ++ " is " ++ show (actualSize a) ++ ", manifest says " ++ show (entrySize e)
-            | actualSize a /= entrySize e
-            ]
-              ++ [ "SHA-256 of " ++ entryPath e ++ " is " ++ actualSha256 a ++ ", manifest says " ++ entrySha256 e
-                 | actualSha256 a /= entrySha256 e
-                 ]
+        ++ [ "asset name " ++ entryAsset e ++ " of " ++ entryPath e ++ " is not " ++ assetNameOf (entryPath e)
+           | entryAsset e /= assetNameOf (entryPath e)
+           ]
+        ++ ["asset name manifest.json is reserved (" ++ entryPath e ++ ")" | entryAsset e == "manifest.json"]
     unsafePath p
       | null p = Just "empty"
       | "/" `isPrefixOf` p = Just "absolute"
@@ -302,4 +336,4 @@ verifyBundle version commit records root = do
         Right manifest -> do
           actuals <- scanFiles root
           let problems = verifyManifest version commit manifest actuals ++ verifyRecords version records actuals
-          pure (if null problems then Right (Bundle root manifest actuals Nothing) else Left problems)
+          pure (if null problems then Right (Bundle root manifest actuals) else Left problems)

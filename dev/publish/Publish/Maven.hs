@@ -1,7 +1,8 @@
 -- | The Maven channel: the artifacts assayxport.toml lists, compared with
 -- Central by the SHA-1 of each POM, published by @ax publish@ from a clean
 -- worktree of the tag with the bundle's staging repository untarred into
--- hosts/jvm/target/central-staging (ignored, so the checkout stays clean).
+-- hosts/jvm/target/central-staging (ignored, so the checkout stays clean),
+-- through @ax publish --mvn@.
 module Publish.Maven
   ( Artifact (..),
     ArtifactState (..),
@@ -18,10 +19,11 @@ import Control.Monad (forM, unless)
 import Data.Char (isSpace)
 import qualified Data.Map.Strict as M
 import qualified Data.ByteString.Char8 as BC
+import Publish.Ax
 import Publish.Bundle
 import Publish.Exec
 import Publish.Types
-import System.Directory (createDirectoryIfMissing, doesDirectoryExist, doesFileExist, getHomeDirectory, removePathForcibly)
+import System.Directory (createDirectoryIfMissing, doesFileExist, getHomeDirectory, removePathForcibly)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
 import System.FilePath (takeDirectory, (</>))
@@ -109,12 +111,12 @@ remoteSha1 base version artifact = do
       404 -> Right Nothing
       s -> Left ("MAVEN_REPO_ERROR: " ++ artifactId artifact ++ " returned " ++ show s)
 
--- | The Maven channel. @repository@ is this checkout (for worktrees);
--- @tomlText@ is assayxport.toml at the tag.
-mavenChannel :: FilePath -> String -> String -> Maybe Bundle -> Channel
-mavenChannel repository version tomlText bundle = Channel Maven decide publish
+-- | The Maven channel. @repository@ is this checkout (for worktrees); the
+-- setup holds assayxport.toml at the tag.
+mavenChannel :: FilePath -> String -> AxSetup -> Maybe Bundle -> Channel
+mavenChannel repository version setup bundle = Channel Maven decide publish
   where
-    artifacts = parseArtifacts tomlText
+    artifacts = parseArtifacts (axBase setup)
     withStaging action = case bundle of
       Nothing -> pure (Left ("NO_BUNDLE", "no bundle with the Maven staging repository"))
       Just b
@@ -149,35 +151,17 @@ mavenChannel repository version tomlText bundle = Channel Maven decide publish
       home <- getHomeDirectory
       settings <- maybe (home </> "para/projects/goforge/maven_settings.xml") id <$> lookupEnv "LAWSPEC_MAVEN_SETTINGS"
       haveSettings <- doesFileExist settings
-      axPath <- maybe "ax" id <$> lookupEnv "AX"
       if not haveSettings
         then pure (Left ("MAVEN_SETTINGS_MISSING", "no Maven settings file at " ++ settings ++ "; set LAWSPEC_MAVEN_SETTINGS"))
         else do
           base <- worktreeBase repository
-          let worktree = base </> ("maven-" ++ version)
-          exists <- doesDirectoryExist worktree
-          created <-
-            if exists
-              then pure (Right ())
-              else do
-                createDirectoryIfMissing True base
-                fmap (const ()) <$> runChecked (Just repository) "git" ["worktree", "add", "--detach", worktree, "v" ++ version]
-          case created of
-            Left e -> pure (Left ("WORKTREE_FAILED", e))
-            Right () -> do
-              head' <- runChecked (Just worktree) "git" ["rev-parse", "HEAD"]
-              tag <- runChecked (Just repository) "git" ["rev-parse", "v" ++ version ++ "^{commit}"]
-              case (head', tag) of
-                (Right h, Right t) | trim h == trim t -> stage worktree settings axPath
-                _ -> pure (Left ("WORKTREE_NOT_TAG", worktree ++ " is not at v" ++ version))
-    trim = dropWhile isSpace . reverse . dropWhile isSpace . reverse
-    stage worktree settings axPath = withStaging $ \extracted -> do
-      let target = worktree </> "hosts/jvm/target/central-staging"
-      removePathForcibly target
-      createDirectoryIfMissing True (takeDirectory target)
-      (c, _, e) <- run Nothing "cp" ["-R", extracted, target]
-      unless (c == ExitSuccess) (ioError (userError ("cannot place the staging repository: " ++ e)))
-      code <- runInherited (Just worktree) [] axPath ["publish", "--maven-settings-path", settings]
-      pure $ case code of
-        ExitSuccess -> Right "ax publish finished"
-        ExitFailure n -> Left ("AX_PUBLISH_FAILED", "ax publish exited " ++ show n ++ "; it resumes from .assayxport/releases/" ++ version ++ ".json on a rerun")
+          tree <- tagWorktree repository base version
+          case tree of
+            Left e -> pure (Left e)
+            Right worktree -> withStaging $ \extracted -> do
+              let target = worktree </> "hosts/jvm/target/central-staging"
+              removePathForcibly target
+              createDirectoryIfMissing True (takeDirectory target)
+              (c, _, e) <- run Nothing "cp" ["-R", extracted, target]
+              unless (c == ExitSuccess) (ioError (userError ("cannot place the staging repository: " ++ e)))
+              axPublish setup worktree "--mvn" [] [] ["--maven-settings-path", settings]

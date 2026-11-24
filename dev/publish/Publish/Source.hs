@@ -67,18 +67,18 @@ parseWorktrees output =
       (b, _ : rest) -> b : blocks rest
     field prefix l = if prefix `isPrefixOf` l then Just (drop (length prefix) l) else Nothing
 
--- | The release's own assets: the tar and manifest.json, unpacked into the
--- scratch directory and verified.
+-- | The release's own assets: manifest.json first, then each file it lists,
+-- downloaded into a fresh empty directory and verified.
 githubSource :: String -> String -> String -> Records -> FilePath -> Source
 githubSource version commit originUrl records scratch = Source "GitHub release" $ do
-  downloaded <- githubBundle version originUrl scratch
+  downloaded <- githubBundle version commit originUrl scratch
   case downloaded of
     Left e -> pure (Left e)
-    Right (unpacked, tar) -> do
+    Right unpacked -> do
       verified <- verifyBundle version commit records unpacked
       pure $ case verified of
         Left problems -> Left ("downloaded bundle failed verification: " ++ unwords problems)
-        Right b -> Right b {bundleTar = Just tar}
+        Right b -> Right b
 
 -- | A worktree whose HEAD is the tag: its @.artifacts/<v>/release@, or, when
 -- it has none, the files of the older release layout copied by reference
@@ -98,14 +98,12 @@ localSource repository version commit records scratch = Source "local release wo
     tryAll reasons (w : rest) = do
       let dir = worktreePath w </> ".artifacts" </> version
           release = dir </> "release"
-          tar = dir </> ("lawspec-" ++ version ++ "-release.tar")
       hasRelease <- doesFileExist (release </> "manifest.json")
       if hasRelease
         then do
           verified <- verifyBundle version commit records release
-          hasTar <- doesFileExist tar
           case verified of
-            Right b -> pure (Right b {bundleTar = if hasTar then Just tar else Nothing})
+            Right b -> pure (Right b)
             Left problems -> tryAll ((worktreePath w ++ ": " ++ unwords problems) : reasons) rest
         else do
           legacy <- legacyBundle repository version commit (worktreePath w) (scratch </> ("legacy-" ++ takeFileName (worktreePath w)))
@@ -147,7 +145,7 @@ legacyBundle repository version commit worktree root = do
           pure ()
         else pure ()
       actuals <- scanFiles root
-      let entries = [Entry p (actualSha256 a) (actualSize a) (channelOfPath p) | (p, a) <- M.toList actuals]
+      let entries = [entryFor p (actualSha256 a) (actualSize a) | (p, a) <- M.toList actuals]
       BL.writeFile (root </> "manifest.json") (encodeManifest (Manifest version commit entries))
       pure (Right root)
   where
@@ -216,8 +214,7 @@ rebuildSource check repository version commit records = Source "rebuild from the
           verified <- verifyBundle version commit records release
           pure $ case verified of
             Left problems -> Left ("the rebuilt bundle failed verification: " ++ unwords problems)
-            Right b ->
-              Right b {bundleTar = Just (worktree </> ".artifacts" </> version </> ("lawspec-" ++ version ++ "-release.tar"))}
+            Right b -> Right b
     firstFailure _ [] = pure Nothing
     firstFailure worktree ((program, args) : rest) = do
       putStrLn ("+ " ++ unwords (program : args))

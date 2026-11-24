@@ -1,9 +1,30 @@
-# Maven Central publication through GoForge's assayxport (ax publish), from a
-# clean checkout of tag vX.Y.Z after the unsigned staging build
-# (docs/how-to/release.md). lawspec-dev bump keeps the version.
-schema_version = 1
+# Publication through GoForge's assayxport (ax publish; ax v0.27.0 or newer)
+# from a clean checkout of tag vX.Y.Z, which lawspec-dev publish makes: it
+# unpacks the verified release bundle into the ignored .artifacts/publish/<v>/
+# of that checkout (npm packages under goforgedev-<name>-<v>.tgz, wheels and
+# the sdist under their own names) and the Maven staging repository into
+# hosts/jvm/target/central-staging, then runs ax publish --npm|--mvn|--pypi|--go
+# there (docs/how-to/release.md). lawspec-dev bump keeps every version in this
+# file. A wheel's macOS tag depends on the machine that built it: when the
+# bundle's wheels are named otherwise, publish runs ax on a copy of this file
+# that lists the bundle's.
+schema_version = 2
 version = "0.36.4"
 policy = "maven-repository"
 group_id = "dev.goforge"
 staging = "hosts/jvm/target/central-staging"
 artifacts = "lawspec-parent,lawspec-platform-parent,lawspec,lawspec-resources,lawspec-maven-plugin,lawspec-darwin-arm64,lawspec-darwin-x64,lawspec-linux-arm64,lawspec-linux-x64,lawspec-windows-x64,lawspec-windows-arm64,lawspec-gradle-plugin,dev.goforge.lawspec:dev.goforge.lawspec.gradle.plugin"
+targets = ["npm", "mvn", "pypi", "go"]
+
+[npm]
+registry = "https://registry.npmjs.org"
+packages = ["@goforgedev/canon-darwin-arm64=.artifacts/publish/0.36.4/npm/goforgedev-canon-darwin-arm64-0.36.4.tgz", "@goforgedev/canon-darwin-x64=.artifacts/publish/0.36.4/npm/goforgedev-canon-darwin-x64-0.36.4.tgz", "@goforgedev/canon-linux-arm64=.artifacts/publish/0.36.4/npm/goforgedev-canon-linux-arm64-0.36.4.tgz", "@goforgedev/canon-linux-x64=.artifacts/publish/0.36.4/npm/goforgedev-canon-linux-x64-0.36.4.tgz", "@goforgedev/compiler-darwin-arm64=.artifacts/publish/0.36.4/npm/goforgedev-compiler-darwin-arm64-0.36.4.tgz", "@goforgedev/compiler-darwin-x64=.artifacts/publish/0.36.4/npm/goforgedev-compiler-darwin-x64-0.36.4.tgz", "@goforgedev/compiler-linux-arm64=.artifacts/publish/0.36.4/npm/goforgedev-compiler-linux-arm64-0.36.4.tgz", "@goforgedev/compiler-linux-x64=.artifacts/publish/0.36.4/npm/goforgedev-compiler-linux-x64-0.36.4.tgz", "@goforgedev/core=.artifacts/publish/0.36.4/npm/goforgedev-core-0.36.4.tgz", "lawspec=.artifacts/publish/0.36.4/npm/lawspec-0.36.4.tgz@latest"]
+
+[pypi]
+project = "lawspec"
+files = [".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-macosx_26_0_arm64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-macosx_26_0_x86_64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-manylinux_2_17_x86_64.musllinux_1_1_x86_64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-win_amd64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-win_arm64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4.tar.gz"]
+
+[go]
+module = "goforge.dev/lawspec"
+repository = "https://github.com/brain-fuel/lawspec"
+tag_prefix = "hosts/go/"

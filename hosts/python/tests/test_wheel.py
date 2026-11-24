@@ -169,7 +169,7 @@ class WheelTest(unittest.TestCase):
                 "[console_scripts]\nlawspec = lawspec._launcher:main\n",
             )
 
-    def test_resources_take_only_what_the_jar_takes(self):
+    def test_resources_take_only_what_learn_serves(self):
         npm = os.path.join(self.tmp.name, "npm")
         os.makedirs(os.path.join(npm, "learn", "sub"))
         for name in (
@@ -190,7 +190,6 @@ class WheelTest(unittest.TestCase):
             {
                 "lawspec/_native/resources/" + n
                 for n in (
-                    "core.wasm",
                     "core.wasm.gz",
                     "core_jsffi.js",
                     "learn/a.html",

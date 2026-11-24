@@ -11,8 +11,11 @@ Platforms: darwin-arm64, darwin-x64, linux-arm64, linux-x64, windows-x64,
 windows-arm64. The binary is `lawspec-native` (the first four) or the Go host
 `lawspec.exe` (Windows); `--canon` is the native Canon bundle directory
 (`canon`, `canon.json`, `presets/`) and `--resources` the built npm package
-directory (npm/), of which the wheel carries what the Maven resources jar does:
-`learn/`, `core.wasm`, `core.wasm.gz` and `core_jsffi.js`.
+directory (npm/), of which the wheel carries what `lawspec learn` serves:
+`learn/`, `core.wasm.gz` and `core_jsffi.js`. It leaves out `core.wasm`, which
+the executable never serves and the archive makes redundant (17 MB of a wheel
+PyPI caps at 100 MiB); `lawspec learn` serves the archive as it is when there
+is no `core.wasm` beside it.
 
 The output is deterministic: entries are sorted, timestamps come from
 SOURCE_DATE_EPOCH (or the commit time, or 1980-01-01 outside a checkout), and
@@ -265,14 +268,15 @@ def _walk(directory, prefix):
             yield prefix + "/" + relative, path, executable
 
 
-RESOURCE_FILES = ("core.wasm", "core.wasm.gz", "core_jsffi.js")
+RESOURCE_FILES = ("core.wasm.gz", "core_jsffi.js")
 
 
 def _resources(directory):
     """Yields the package resources of an npm package directory.
 
-    The same files the Maven resources jar carries: learn/ and the compiler
-    core `lawspec learn` serves, nothing else of the npm package.
+    What `lawspec learn` serves: learn/, the gzipped compiler and the glue.
+    core.wasm is not among them: the executable only compares the archive with
+    it when it is there, and serves the archive alone otherwise.
     """
     for name in RESOURCE_FILES:
         path = os.path.join(directory, name)

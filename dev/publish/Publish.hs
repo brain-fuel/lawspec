@@ -14,10 +14,15 @@
 --
 -- Endpoints can be redirected for tests: LAWSPEC_PUBLISH_GITHUB_API,
 -- LAWSPEC_PUBLISH_NPM_REGISTRY, LAWSPEC_PUBLISH_MAVEN_REPO,
--- LAWSPEC_PUBLISH_PYPI_URL (and _PYPI_UPLOAD_URL), LAWSPEC_PUBLISH_GO_PROXY.
+-- LAWSPEC_PUBLISH_PYPI_URL, LAWSPEC_PUBLISH_GO_PROXY. The npm, Maven, PyPI
+-- and Go channels publish through ax (ax v0.27.0 or newer; AX names it,
+-- else it is on PATH): the bundle is unpacked into a worktree of the tag and
+-- @ax publish --npm|--mvn|--pypi|--go@ runs there; LAWSPEC_PUBLISH_AX_CONFIG
+-- names an assayxport.toml to use instead of the tag's (for a tag that
+-- predates schema 2).
 -- Credentials: GITHUB_TOKEN or ~/.config/lawspec/github-token (mode 0600);
--- the owner's npm login; LAWSPEC_MAVEN_SETTINGS for ax; PYPI_API_TOKEN or
--- ~/.pypirc. None is read into the repository or printed.
+-- for ax, the owner's npm login or NPM_TOKEN, LAWSPEC_MAVEN_SETTINGS,
+-- PYPI_API_TOKEN or ~/.pypirc. None is read into the repository or printed.
 module Publish
   ( publishCommand,
     Options (..),
@@ -27,6 +32,7 @@ module Publish
 where
 
 import Control.Monad (when)
+import Publish.Ax (AxSetup (..))
 import Publish.Bundle
 import Publish.Exec
 import Publish.GitHub (githubChannel)
@@ -37,6 +43,7 @@ import Publish.Pypi (pypiChannel)
 import Publish.Source
 import Publish.Types
 import Publish.Version
+import System.Environment (lookupEnv)
 import System.Exit (exitFailure)
 import System.IO (hFlush, hPutStrLn, stderr, stdout)
 
@@ -99,14 +106,17 @@ publish options = do
             Right (name, b) -> do
               say ("bundle: " ++ name ++ " (" ++ show (length (manifestFiles (bundleManifest b))) ++ " files verified against manifest.json and the committed records)")
               pure (Just b)
-    toml <- either (const "") id <$> runChecked (Just repository) "git" ["show", "v" ++ version ++ ":assayxport.toml"]
+    committed <- either (const "") id <$> runChecked (Just repository) "git" ["show", "v" ++ version ++ ":assayxport.toml"]
+    override <- lookupEnv "LAWSPEC_PUBLISH_AX_CONFIG"
+    toml <- maybe (pure committed) (\f -> readFile f) (override >>= \f -> if null f then Nothing else Just f)
+    let setup = AxSetup version toml (maybe False (not . null) override)
     changelog <- either (const "") id <$> runChecked (Just repository) "git" ["show", "v" ++ version ++ ":CHANGELOG.md"]
     let channelFor = \case
           GitHub -> githubChannel version origin bundle changelog
-          Npm -> npmChannel bundle
-          Maven -> mavenChannel repository version toml bundle
-          Pypi -> pypiChannel version bundle
-          Go -> goChannel repository version commit
+          Npm -> npmChannel repository version setup bundle
+          Maven -> mavenChannel repository version setup bundle
+          Pypi -> pypiChannel repository version setup bundle
+          Go -> goChannel repository version commit setup
     outcomes <- runAll (optCheck options) [(c, channelFor c) | c <- targets]
     putStr (summaryTable outcomes)
     hFlush stdout

@@ -8,7 +8,9 @@
 -- level 9, on the first request; the core has no compressor that gives
 -- Node's bytes, so tools/wasm.sh and tools/learn-build.mjs write the same
 -- gzipSync output beside core.wasm, and the core serves that file once it
--- matches core.wasm (its trailer's length, and not older).
+-- matches core.wasm (its trailer's length, and not older). core.wasm is
+-- only that check's reference, never served: a package that ships just the
+-- archive (the pip wheels) serves it as it is.
 --
 -- The handler's path handling is learn.mjs's: the request target is parsed
 -- as a URL against http://localhost (the WHATWG URL parser, for the part of
@@ -38,12 +40,12 @@ import LawSpec.Host.Path (join, normalise)
 
 -- | Where the site's files are: the package's learn/ folder as realpath
 -- gives it, its core_jsffi.js, and the gzipped compiler with the length of
--- core.wasm it must hold.
+-- core.wasm it must hold (none when the package ships no core.wasm).
 data Site = Site
   { siteRoot :: FilePath,
     siteCompilerGlue :: FilePath,
     siteCompressed :: FilePath,
-    siteCompilerSize :: Integer
+    siteCompilerSize :: Maybe Integer
   }
 
 -- | learn.mjs's packagedAssets() message.
@@ -75,15 +77,19 @@ learnCommand resources requested = do
   printLine ("Learn LawSpec: http://127.0.0.1:" ++ show actual ++ "/")
   serveRequests (Site root glue compressed compilerSize) listener
 
--- | The gzipped compiler must be there, no older than core.wasm; its size
--- is checked against the file's trailer when it is first read.
-freshCompressed :: (Monad m) => FilePath -> FilePath -> Command m Integer
+-- | The gzipped compiler must be there. When core.wasm is too, the archive
+-- must be no older than it and its size is checked against the archive's
+-- trailer when it is first read; a package without core.wasm has nothing to
+-- check it against.
+freshCompressed :: (Monad m) => FilePath -> FilePath -> Command m (Maybe Integer)
 freshCompressed compiler compressed = do
   source <- effectOr (Stat Follow compiler)
   archive <- effectOr (Stat Follow compressed)
   case (source, archive) of
     (Right original, Right gzipped)
-      | statusKind gzipped == FileKind && statusModified gzipped >= statusModified original -> pure (statusSize original)
+      | statusKind gzipped == FileKind && statusModified gzipped >= statusModified original -> pure (Just (statusSize original))
+    (Left _, Right gzipped)
+      | statusKind gzipped == FileKind -> pure Nothing
     _ -> failWith (stale compressed)
 
 stale :: FilePath -> String
@@ -128,7 +134,7 @@ answer site cached request
         | otherwise -> do
             loaded <- effectOr (ReadFile (siteCompressed site))
             case loaded of
-              Right bytes | trailerSize bytes == siteCompilerSize site `mod` 4294967296 -> pure (compressedResponse bytes, Just bytes)
+              Right bytes | maybe True (\size -> trailerSize bytes == size `mod` 4294967296) (siteCompilerSize site) -> pure (compressedResponse bytes, Just bytes)
               Right _ -> do
                 printError ("lawspec: " ++ stale (siteCompressed site))
                 pure (notFound, cached)
