@@ -173,7 +173,8 @@
   <profiles>
     <!-- Each platform's jar builds where that platform's binary is staged:
          by default the build machine's own platform, every platform with
-         -Pall-platforms (a release). A missing binary fails the build and
+         -Pall-platforms (a release). The Windows jars build only there, as
+         the Go host is cross-built, not run, on the build machine. A missing binary fails the build and
          names the step that stages it. -->
     <profile>
       <id>darwin-arm64</id>
@@ -230,6 +231,8 @@
         <module>platforms/darwin-x64</module>
         <module>platforms/linux-arm64</module>
         <module>platforms/linux-x64</module>
+        <module>platforms/windows-x64</module>
+        <module>platforms/windows-arm64</module>
       </modules>
     </profile>
     <!-- The release: sources and javadoc jars. Deployed unsigned to a file

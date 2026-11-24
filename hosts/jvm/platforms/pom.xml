@@ -5,6 +5,7 @@
   lawspec-native) at dev/goforge/lawspec/native/<platform>/lawspec, and the
   Canon bundle lawspec project runs (tools/build-canon.sh: the canon
   executable, canon.json and Rice's Tax's presets) under canon/ beside it.
+  The Windows jars carry the Go host, lawspec.exe, and no Canon bundle.
   Both come from the staging directory hosts/jvm/stage-native.sh fills;
   the launcher's manifest records the SHA-256 of each executable. A jar has no Java code, so a
   release attaches sources and javadoc jars holding a README that says so,
@@ -29,6 +30,9 @@
   <properties>
     <!-- Set by each platform module. -->
     <lawspec.platform>unset</lawspec.platform>
+    <!-- The executable's file name; the Windows modules set lawspec.executable
+         to lawspec.exe and lawspec.no.canon, as they carry no Canon bundle. -->
+    <lawspec.executable>lawspec</lawspec.executable>
   </properties>
 
   <build>
@@ -50,8 +54,11 @@
                     <condition>
                       <not>
                         <and>
-                          <available file="${lawspec.natives}/${lawspec.platform}/lawspec"/>
-                          <available file="${lawspec.natives}/${lawspec.platform}/canon/canon"/>
+                          <available file="${lawspec.natives}/${lawspec.platform}/${lawspec.executable}"/>
+                          <or>
+                            <isset property="lawspec.no.canon"/>
+                            <available file="${lawspec.natives}/${lawspec.platform}/canon/canon"/>
+                          </or>
                           <available file="${lawspec.natives}/natives.properties"/>
                         </and>
                       </not>

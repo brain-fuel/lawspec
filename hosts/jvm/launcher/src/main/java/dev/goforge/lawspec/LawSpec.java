@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 import sun.misc.Signal;
 import sun.misc.SignalHandler;
@@ -16,6 +17,9 @@ import sun.misc.SignalHandler;
  */
 public final class LawSpec
 {
+  private static final boolean WINDOWS =
+      System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows");
+
   private LawSpec()
   {
   }
@@ -37,10 +41,17 @@ public final class LawSpec
       AtomicReference<Signal> received = new AtomicReference<>();
       for (String name : new String[] {"INT", "TERM", "HUP"})
       {
-        Signal.handle(new Signal(name), signal -> {
-          received.set(signal);
-          forward(process, name);
-        });
+        try
+        {
+          Signal.handle(new Signal(name), signal -> {
+            received.set(signal);
+            forward(process, name);
+          });
+        }
+        catch (IllegalArgumentException e)
+        {
+          // Windows has no SIGHUP, and some systems refuse a handler for one of these.
+        }
       }
       code = waitFor(process);
       Signal signal = received.get();
@@ -78,6 +89,11 @@ public final class LawSpec
   // Sends a signal by name to the binary; the JDK can send only SIGTERM and SIGKILL itself.
   private static void forward(Process process, String name)
   {
+    if (WINDOWS)
+    {
+      process.destroy();
+      return;
+    }
     try
     {
       new ProcessBuilder("/bin/kill", "-s", name, Long.toString(process.pid())).start();

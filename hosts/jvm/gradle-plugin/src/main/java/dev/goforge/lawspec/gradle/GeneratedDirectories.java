@@ -135,7 +135,8 @@ public abstract class GeneratedDirectories
     Installation installation;
     try
     {
-      installation = Installation.of(parameters.getNativeJar().getSingleFile().toPath(), null);
+      installation = parameters.getNativeJar().isEmpty() ? Installation.built(null)
+          : Installation.of(parameters.getNativeJar().getSingleFile().toPath(), null);
     }
     catch (LawSpecException e)
     {

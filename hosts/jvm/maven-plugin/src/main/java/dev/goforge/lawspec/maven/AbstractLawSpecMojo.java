@@ -2,6 +2,7 @@ package dev.goforge.lawspec.maven;
 
 import dev.goforge.lawspec.Installation;
 import dev.goforge.lawspec.LawSpecException;
+import dev.goforge.lawspec.Platform;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -235,9 +236,14 @@ public abstract class AbstractLawSpecMojo extends AbstractMojo
   {
     try
     {
+      Path resourcesJar = needsResources() ? resolve(Installation.resourcesCoordinates()) : null;
+      if (nativeJar == null && !Platform.isShipped())
+      {
+        // No platform jar: the launcher builds the Go host locally.
+        return Installation.built(resourcesJar);
+      }
       Path platformJar =
           nativeJar != null ? nativeJar.toPath() : resolve(Installation.platformCoordinates());
-      Path resourcesJar = needsResources() ? resolve(Installation.resourcesCoordinates()) : null;
       return Installation.of(platformJar, resourcesJar);
     }
     catch (LawSpecException e)

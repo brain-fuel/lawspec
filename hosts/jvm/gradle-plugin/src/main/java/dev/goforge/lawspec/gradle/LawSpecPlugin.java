@@ -72,10 +72,11 @@ public abstract class LawSpecPlugin implements Plugin<Project>
 
     // The jars of the plugin's own version: the launcher it runs them with
     // is that version, and its manifest verifies only that version's binary.
-    String platform = Platform.current();
+    // A platform without a jar has an empty configuration: the launcher builds the Go host.
     String version = pluginVersion();
     Configuration nativeJar = jarConfiguration(project, version, "lawspecNative",
-        "lawspec-" + platform, "This platform's natively compiled lawspec.");
+        Platform.isShipped() ? "lawspec-" + Platform.current() : null,
+        "This platform's natively compiled lawspec.");
     Configuration resourcesJar = jarConfiguration(project, version, "lawspecResources",
         "lawspec-resources", "The Learn LawSpec site lawspec learn serves.");
 
@@ -171,7 +172,10 @@ public abstract class LawSpecPlugin implements Plugin<Project>
       configuration.setCanBeResolved(true);
       configuration.setVisible(false);
       configuration.setTransitive(false);
-      configuration.getDependencies().add(dependencies.create("dev.goforge", artifact, version));
+      if (artifact != null)
+      {
+        configuration.getDependencies().add(dependencies.create("dev.goforge", artifact, version));
+      }
     });
   }
 
