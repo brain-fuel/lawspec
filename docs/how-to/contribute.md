@@ -14,7 +14,7 @@ This guide is for working on LawSpec itself. To use LawSpec, see the
 | --- | --- |
 | `src/` | The compiler library: parser, imports, inference, elaboration, Core, prover, testing planner and the 17 target emitters. |
 | `app/` | `lawspec-core`, the native compiler executable. It reads a JSON request on standard input and writes the result. |
-| `dev/` | `lawspec-dev`: repository checks (`boundaries`, `integrity`), code generation, and the local CI driver. |
+| `dev/` | `lawspec-dev`: repository checks (`boundaries`, `integrity`), code generation, the local CI driver, and `publish` (the release channels, `dev/publish/`). |
 | `acceptance/` | `lawspec-acceptance` and its suites, which run the bundled examples on every target. |
 | `bench/` | Benchmarks of generated code: a fixture and a native driver per target, run by `lawspec-dev bench`. |
 | `test/` | The Hspec test suite, `lawspec-test`, and its fixtures. |

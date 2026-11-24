@@ -5,9 +5,9 @@ title: Release LawSpec
 ---
 # Releasing LawSpec
 
-A release moves one version of the npm package `lawspec` from `main` to the npm
-registry and attaches the same archive to the GitHub release. Every step runs
-on your machine; there is no hosted CI.
+A release moves one version of LawSpec from `main` to the npm registry, Maven
+Central, PyPI, the Go module proxy and a GitHub release, from one verified
+release bundle. Every step runs on your machine; there is no hosted CI.
 
 ## Rules
 
@@ -152,7 +152,38 @@ It packs `npm/host-core.wasm` as `@goforgedev/core` into
 downloads this package and refuses any other bytes, so the commit the
 `hosts/go/v0.36.4` tag names needs nothing added.
 
-## 6. Tag and push
+## 6. Build the release bundle
+
+```sh
+make release-bundle
+```
+
+`tools/release-bundle.sh` is the one place the publishable files are
+assembled, from the release build of steps 3 to 5 (the native executables and
+Canon bundles in `.artifacts/native-build/`, the npm archives, the core
+package and the component packages). It also builds what only publishing
+needs: the Go hosts for Windows (`tools/build-go-host.sh`), the four platform
+wheels and two Windows wheels plus the sdist (`tools/package-wheel.py`), and
+the unsigned Maven staging repository, with the Gradle plugin in it (the
+Windows jars, `hosts/jvm/stage-native.sh` for six platforms, then `mvn
+deploy:deploy` and the Gradle publish). It writes `.artifacts/0.36.4/release/`:
+
+| Path | Content | Channel |
+|---|---|---|
+| `npm/*.tgz` | the ten npm packages, as packed | npm |
+| `maven/central-staging.tar` | the Maven staging repository | Maven Central |
+| `pypi/*.whl`, `pypi/lawspec-0.36.4.tar.gz` | six wheels and the sdist | PyPI |
+| `go/lawspec-windows-{x64,arm64}.exe` | the Go hosts for Windows | (in the wheels and jars) |
+| `manifest.json` | `{version, commit, files: [{path, sha256, size, channel}]}` | |
+
+and `.artifacts/0.36.4/lawspec-0.36.4-release.tar`, the same files in one
+archive, which the GitHub release carries. Equal inputs give equal bytes
+where the tools are deterministic (the wheels, the Go hosts, the archives and
+the manifest).
+
+## 7. Tag and push
+
+Tag and push only with the owner's approval.
 
 ```sh
 git tag -a v0.36.4 -m "LawSpec 0.36.4"
@@ -162,99 +193,84 @@ git push --atomic origin main v0.36.4
 Push the branch and the annotated tag together, so the tag always names a
 commit that is on `main`.
 
-## 7. Publish
+## 8. Publish
 
 ```sh
-npm publish .artifacts/0.36.4/lawspec-0.36.4.tgz --access public --tag latest --registry https://registry.npmjs.org
+make publish ARGS=--check          # what would be published; nothing changes
+make publish                       # the latest release tag, to every channel
+make publish VERSION=v0.36.4 TARGETS=npm,go
 ```
 
-Publish the core package for the Go host the same way, before anyone installs
-the Go module's release:
+Run it at your own terminal: npm's web login happens there. `lawspec-dev
+publish` resolves the version (the highest `vX.Y.Z` tag on `origin`, or
+`VERSION`; the tag must exist locally at the same commit), finds the bundle
+and publishes every channel in a fixed order. `TARGETS` takes `github`,
+`npm`, `maven`, `pypi` and `go`.
 
-```sh
-npm publish .artifacts/core-npm/goforgedev-core-0.36.4.tgz --access public --registry https://registry.npmjs.org
-```
+**The bundle** comes from the first place that has it: the GitHub release's
+assets, the local worktree whose HEAD is the tag (its
+`.artifacts/0.36.4/release`, which is step 6), or a rebuild in a fresh
+`../lawspec-wt/release-0.36.4` worktree of the tag, which takes hours and is
+announced before it starts. When none works, the command lists every reason.
+A downloaded bundle is untrusted: it is unpacked into a new empty directory,
+and every file must match `manifest.json` and, where the tag commits a record
+of it, that record (`component/canon-packages.json`,
+`component/native-packages.json`, the digests in
+`src/LawSpec/App/CanonPackages.hs` and the core digest in
+`hosts/go/internal/core/pin.go`).
 
-Publish the archive you inspected, not the directory. npm asks for approval in
-the browser; complete it there. If npm reports that you are not logged in, run
-`npm login --registry https://registry.npmjs.org` first.
+**Each channel checks before it publishes**, so a rerun skips what is out and
+a failure part-way is continued by running the command again. A channel whose
+published files differ from the bundle fails with a code
+(`NPM_VERSION_MISMATCH`, `MAVEN_VERSION_MISMATCH`, `PYPI_FILE_MISMATCH`,
+`GO_TAG_MISMATCH`, `GITHUB_ASSET_MISMATCH`) and publishes nothing; versions
+are immutable, so release the next patch instead. The command ends with a
+table, one line per channel (published, already published, would publish,
+failed), and exits non-zero if any channel failed.
 
-The platform packages the archive names as optional dependencies go first,
-exactly as packed and recorded, from the same worktree:
+| Channel | Already published when | Published by |
+|---|---|---|
+| `github` | release `v0.36.4` exists and its assets match by name, size and digest | the REST API: it creates the release with the version's `CHANGELOG.md` section as the notes and attaches the release tar and `manifest.json` |
+| `npm` | `npm view name@0.36.4 dist.integrity` equals the bundle's SHA-512 | `npm publish <archive> --access public`, the platform packages first, then `@goforgedev/core`, then `lawspec` with `--tag latest` |
+| `maven` | each POM's SHA-1 on `repo1.maven.org` equals the staged one | `ax publish` in a clean worktree of the tag |
+| `pypi` | each file's SHA-256 on PyPI equals the bundle's | `python3 -m twine upload` (`pip install twine`) |
+| `go` | `hosts/go/v0.36.4` on `origin` names the commit of `v0.36.4` | the annotated tag `hosts/go/v0.36.4` ("LawSpec Go host 0.36.4"), pushed alone, then the module proxy is polled until it serves it |
 
-```sh
-for f in .artifacts/canon-npm/goforgedev-canon-*-0.36.4.tgz component/vendor/goforgedev-compiler-*-0.36.4-*.tgz; do
-  npm publish "$f" --access public --registry https://registry.npmjs.org
-done
-```
+The Go module is published after npm, because the Go host downloads
+`@goforgedev/core`; it does not run when npm failed. Credentials stay outside
+the repository and are never printed:
 
-Once `@goforgedev/core` is on npm, tag the Go module (the commit `v0.36.4`
-names) and push the tag:
+- GitHub: `GITHUB_TOKEN`, or `~/.config/lawspec/github-token` (mode 0600).
+- npm: your `npm login`.
+- Maven Central: `ax` (on `PATH`, or `AX`) with the Portal settings at
+  `LAWSPEC_MAVEN_SETTINGS` (default `~/para/projects/goforge/maven_settings.xml`);
+  it is never read by `lawspec-dev`. `ax publish` checks that the checkout is
+  exactly the tag and clean, so the maven channel makes
+  `../lawspec-wt/maven-0.36.4` if it is missing, puts the staging repository
+  in its ignored `hosts/jvm/target/central-staging` and runs `ax` there; it
+  resumes from `.assayxport/releases/0.36.4.json`.
+- PyPI: `PYPI_API_TOKEN`, or `~/.pypirc`.
 
-```sh
-git tag -a hosts/go/v0.36.4 -m "LawSpec Go host 0.36.4" v0.36.4
-git push origin hosts/go/v0.36.4
-```
+Tests point the endpoints elsewhere with `LAWSPEC_PUBLISH_GITHUB_API`,
+`LAWSPEC_PUBLISH_NPM_REGISTRY`, `LAWSPEC_PUBLISH_MAVEN_REPO`,
+`LAWSPEC_PUBLISH_PYPI_URL` (and `LAWSPEC_PUBLISH_PYPI_UPLOAD_URL`) and
+`LAWSPEC_PUBLISH_GO_PROXY`.
 
-### Maven Central
+## 9. Verify the registry
 
-GoForge's assayxport publishes the Maven packages
-([Install from Maven](install-maven.md#publish-a-release-owner)). It checks
-that the checkout is exactly the tag and clean, so stage from a worktree of
-the tag, giving it the platform binaries and the Learn site and cores the npm
-archive shipped:
-
-```sh
-git worktree add --detach ../maven-0.36.4 v0.36.4
-cd ../maven-0.36.4
-tar -xzf ../<release worktree>/.artifacts/0.36.4/lawspec-0.36.4.tgz -C npm --strip-components 1 \
-  package/core.wasm package/core.wasm.gz package/core_jsffi.js package/learn
-for p in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
-  hosts/jvm/stage-native.sh --platform $p --binary <its lawspec-native> --canon <its Canon bundle>
-done
-hosts/jvm/stage-native.sh --check-all
-mvn -f hosts/jvm -Prelease,all-platforms -Drevision=0.36.4 -DskipTests \
-  package deploy:deploy \
-  -DaltDeploymentRepository=staging::file:$PWD/hosts/jvm/target/central-staging
-(cd hosts/jvm/gradle-plugin && gradle -Pversion=0.36.4 \
-  -PlawspecRepository=$PWD/../target/central-staging \
-  publishAllPublicationsToCentralStagingRepository)
-git status --short     # must print nothing
-ax publish --maven-settings-path ~/para/projects/goforge/maven_settings.xml
-```
-
-The Gradle build adds the Gradle plugin and its plugin marker to the same
-staging directory ([Install the Gradle plugin](install-gradle.md#publish-a-release-owner)),
-so one bundle publishes everything. `ax publish` waits until Central reports
-the deployment published.
-
-## 8. Verify the registry
+`make publish ARGS=--check` is the verification: every channel must say
+"already published, matches". For npm alone:
 
 ```sh
 npm view lawspec@0.36.4 version dist.integrity
 npm view lawspec dist-tags
-shasum -a 512 .artifacts/0.36.4/lawspec-0.36.4.tgz | awk '{print $1}' | xxd -r -p | base64
 ```
 
 `dist.integrity` must be `sha512-` followed by the local archive's digest, and
 `latest` must name the new version.
 
-## 9. Attach the archive to the GitHub release
-
-Registry mirrors can lag behind npm, so each release also offers the archive
-for download. Use the GitHub website, not the GitHub CLI:
-
-1. Open <https://github.com/brain-fuel/lawspec/releases/new?tag=v0.36.4>. The
-   tag pushed in step 6 is selected.
-2. Set the title to `LawSpec 0.36.4` and paste the version's `CHANGELOG.md`
-   section as the description.
-3. Drag `.artifacts/0.36.4/lawspec-0.36.4.tgz` into the box for attaching
-   binaries. Attach the archive you published in step 7, not a new pack.
-4. Publish the release, then download the attached file and check that
-   `shasum -a 512` prints the digest of the local archive.
-
 [Install from a release tarball](install-and-init.md#install-from-a-release-tarball)
-tells users how to install it.
+tells users how to install the archive the GitHub release carries.
 
 ## 10. Publish the documentation (optional)
 
@@ -274,3 +290,5 @@ This builds the site and deploys it to Cloudflare Pages with Wrangler; see
   patch. Do not unpublish.
 - If the push was rejected, do not force it. Rebase onto `origin/main`, delete
   the local tag (`git tag -d vx.y.z`), and start again from step 4.
+- If `make publish` stops part-way, run it again: every channel checks what is
+  already published and does only what is missing.

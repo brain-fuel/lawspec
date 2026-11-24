@@ -214,6 +214,10 @@ platforms each with its Canon bundle. The Windows format check expects
 
 ## Publish a release (owner)
 
+`make release-bundle` builds the staging repository below into the release
+bundle and `make publish` runs `ax` on it ([Release LawSpec](release.md)); the
+commands here are what those do.
+
 The Maven build never signs or uploads. GoForge's
 [assayxport](https://goforge.dev/assayxport/) publishes, as it does for the
 other `dev.goforge` artifacts. From a clean checkout of the release tag,

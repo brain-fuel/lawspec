@@ -14,7 +14,7 @@ DEV_CACHE := $(if $(LAWSPEC_DEV_CACHE),$(LAWSPEC_DEV_CACHE),$(HOME)/.cache/lawsp
 .DEFAULT_GOAL := help
 .PHONY: help build generate generate-check wasm component test integrity boundaries check parity artifact-targets lock \
         smoke smoke-release package acceptance lessons ci ci-fresh ci-core ci-affected examples editor-test docs docs-check \
-        docs-serve docs-deploy canon assess tax audit bump version release-check clean clean-all
+        docs-serve docs-deploy canon assess tax audit bump version release-check release-bundle publish clean clean-all
 
 help: ## List the tasks
 	@awk -F':.*## ' '/^[a-z-]+:.*## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -146,6 +146,12 @@ release-check: ## Preconditions for a release (see docs/how-to/release.md)
 	@! git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null || (echo "Tag v$(VERSION) exists" && exit 1)
 	@! npm view "lawspec@$(VERSION)" version --registry https://registry.npmjs.org 2>/dev/null | grep -q . || (echo "lawspec@$(VERSION) is already published" && exit 1)
 	@echo "Ready to release $(VERSION)."
+
+release-bundle: ## Assemble .artifacts/<version>/release from a finished release build (see docs/how-to/release.md)
+	tools/release-bundle.sh
+
+publish: ## Publish a release tag (the latest, or VERSION=vX.Y.Z; TARGETS=npm,go; --check via ARGS) to every channel
+	$(DEV) publish $(if $(filter command line,$(origin VERSION)),--version $(VERSION)) $(if $(TARGETS),--targets $(TARGETS)) $(ARGS)
 
 clean: ## Remove build output under .artifacts; keep recorded passes
 	$(DEV) clean --artifacts --keep-cache
