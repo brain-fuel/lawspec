@@ -175,6 +175,27 @@ Canon, setup fails before writing anything and `status` reports Canon
 `incomplete`. Other members of `"tools"` are ignored; a `"canon"` that is not
 such an object, or a `"tools"` that is not an object, is `invalid`.
 
+The Node and Go hosts send a third form, what they found, for the core to
+choose a provider from (`src/LawSpec/App/CanonProvider.hs`):
+
+```json
+{"tools": {"canon": {"found": {
+  "os": "win32",
+  "explicit": "/abs/bundle",
+  "native": {"bundle": "/abs/pkg"},
+  "node": {"path": "/abs/node", "version": "v22.1.0"},
+  "ricestax": {"path": "/abs/ricestax"}
+}}}}
+```
+
+Only `os` is required. `native` may instead be
+`{"download": {"platform": "linux-x64", "cache": "/abs/cache"}}` and
+`ricestax` `{"download": {"cache": "/abs/cache"}}`; the core then downloads
+the package, checked against a SHA-256 this build records. The core chooses
+the explicit bundle, else a native package, else `node` 22 or newer running
+ricestax, else reports Canon unavailable with the reason; `lawspec doctor`
+prints the choice. On Windows the bundle's executable is `canon.exe`.
+
 Its outcome is one of:
 
 ```json
