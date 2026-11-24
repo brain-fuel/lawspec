@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {corePath, nativePath} from '../core-path.mjs';
-import {createEffects} from '../host.mjs';
+import {canonReport, createEffects} from '../host.mjs';
 
 // The same cases as hosts/go/internal/effects/winpath_test.go.
 test('corePath maps Windows paths to the core form', () =>
@@ -61,6 +61,18 @@ test('the core form round-trips', () =>
   {
     assert.equal(corePath('win32', nativePath('win32', core)), core);
   }
+});
+
+test('the Canon report gives its paths in the core form', () =>
+{
+  const node = {
+    platform: 'win32',
+    arch: 'x64',
+    execPath: 'C:\\Program Files\\nodejs\\node.exe',
+    version: 'v22.1.0',
+  };
+  const report = canonReport({}, () => null, node);
+  assert.equal(report.found.node.path, '/C:/Program Files/nodejs/node.exe');
 });
 
 const policy = {

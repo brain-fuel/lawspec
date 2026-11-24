@@ -11,7 +11,7 @@ import {createRequire} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {corePath as corePathOf} from '../core-path.mjs';
-import {runCore} from '../host.mjs';
+import {canonReport, runCore} from '../host.mjs';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const corePath =
@@ -22,11 +22,12 @@ const resources = corePathOf(
   process.platform,
   path.resolve(process.env.LAWSPEC_RESOURCES || packageRoot),
 );
-// The Canon lawspec project runs: the bundle LAWSPEC_CANON names, else the
-// optional @goforgedev/canon-<platform> package, else, on a platform with no
-// native Canon (Windows), the optional ricestax package through this Node.
-// The host only finds them; the core decides. Every path reaches the core in
-// its form (core-path.mjs).
+// The Canon lawspec project runs is chosen by the core
+// (src/LawSpec/App/CanonProvider.hs) from what this host finds: the bundle
+// LAWSPEC_CANON names, the optional @goforgedev/canon-<platform> package
+// (the native provider), this Node and the optional ricestax package (the
+// node-hosted provider, where there is no native Canon, as on Windows).
+// The host only finds them. ref:DEC-native-canon
 const packages = createRequire(import.meta.url);
 const packageDirectory = name =>
 {
@@ -39,38 +40,18 @@ const packageDirectory = name =>
     return null;
   }
 };
-const core = file => corePathOf(process.platform, file);
-const bundle = directory => ({
-  command: [core(path.join(directory, 'canon'))],
-  presets: core(path.join(directory, 'presets')),
-});
-const canonBundle =
-  process.env.LAWSPEC_CANON ||
-  packageDirectory(`@goforgedev/canon-${process.platform}-${process.arch}`);
-const ricestax = canonBundle ? null : packageDirectory('ricestax');
-const canon = canonBundle
-  ? bundle(path.resolve(canonBundle))
-  : ricestax
-    ? {
-        command: [
-          core(process.execPath),
-          core(path.join(ricestax, 'bin/ricestax.mjs')),
-          'canon',
-        ],
-        presets: core(path.join(ricestax, 'presets')),
-      }
-    : null;
+const canon = canonReport(process.env, packageDirectory, process);
 // The core names its compiler cache folder by the module it runs, and keys
 // native test results by that module and the host that runs it.
 const build = createHash('sha256').update(readFileSync(corePath)).digest('hex');
 const outcome = await runCore(corePath, {
   abi: 2,
   argv: process.argv.slice(2),
-  cwd: core(process.cwd()),
+  cwd: corePathOf(process.platform, process.cwd()),
   build,
   host: {kind: 'node', version: process.version},
   resources,
-  ...(canon ? {tools: {canon}} : {}),
+  tools: {canon},
 });
 if (typeof outcome.exit === 'number')
 {
