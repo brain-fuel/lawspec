@@ -1,0 +1,61 @@
+{
+  "version": "go1.25.0",
+  "files": {
+    "darwin-amd64": {
+      "url": "https://go.dev/dl/go1.25.0.darwin-amd64.tar.gz",
+      "sha256": "5bd60e823037062c2307c71e8111809865116714d6f6b410597cf5075dfd80ef"
+    },
+    "darwin-arm64": {
+      "url": "https://go.dev/dl/go1.25.0.darwin-arm64.tar.gz",
+      "sha256": "544932844156d8172f7a28f77f2ac9c15a23046698b6243f633b0a0b00c0749c"
+    },
+    "freebsd-amd64": {
+      "url": "https://go.dev/dl/go1.25.0.freebsd-amd64.tar.gz",
+      "sha256": "86e6fe0a29698d7601c4442052dac48bd58d532c51cccb8f1917df648138730b"
+    },
+    "freebsd-arm64": {
+      "url": "https://go.dev/dl/go1.25.0.freebsd-arm64.tar.gz",
+      "sha256": "451d0da1affd886bfb291b7c63a6018527b269505db21ce6e14724f22ab0662e"
+    },
+    "linux-386": {
+      "url": "https://go.dev/dl/go1.25.0.linux-386.tar.gz",
+      "sha256": "8c602dd9d99bc9453b3995d20ce4baf382cc50855900a0ece5de9929df4a993a"
+    },
+    "linux-amd64": {
+      "url": "https://go.dev/dl/go1.25.0.linux-amd64.tar.gz",
+      "sha256": "2852af0cb20a13139b3448992e69b868e50ed0f8a1e5940ee1de9e19a123b613"
+    },
+    "linux-arm64": {
+      "url": "https://go.dev/dl/go1.25.0.linux-arm64.tar.gz",
+      "sha256": "05de75d6994a2783699815ee553bd5a9327d8b79991de36e38b66862782f54ae"
+    },
+    "linux-armv6l": {
+      "url": "https://go.dev/dl/go1.25.0.linux-armv6l.tar.gz",
+      "sha256": "a5a8f8198fcf00e1e485b8ecef9ee020778bf32a408a4e8873371bfce458cd09"
+    },
+    "linux-ppc64le": {
+      "url": "https://go.dev/dl/go1.25.0.linux-ppc64le.tar.gz",
+      "sha256": "0f18a89e7576cf2c5fa0b487a1635d9bcbf843df5f110e9982c64df52a983ad0"
+    },
+    "linux-riscv64": {
+      "url": "https://go.dev/dl/go1.25.0.linux-riscv64.tar.gz",
+      "sha256": "c018ff74a2c48d55c8ca9b07c8e24163558ffec8bea08b326d6336905d956b67"
+    },
+    "linux-s390x": {
+      "url": "https://go.dev/dl/go1.25.0.linux-s390x.tar.gz",
+      "sha256": "34e5a2e19f2292fbaf8783e3a241e6e49689276aef6510a8060ea5ef54eee408"
+    },
+    "windows-386": {
+      "url": "https://go.dev/dl/go1.25.0.windows-386.zip",
+      "sha256": "df9f39db82a803af0db639e3613a36681ab7a42866b1384b3f3a1045663961a7"
+    },
+    "windows-amd64": {
+      "url": "https://go.dev/dl/go1.25.0.windows-amd64.zip",
+      "sha256": "89efb4f9b30812eee083cc1770fdd2913c14d301064f6454851428f9707d190b"
+    },
+    "windows-arm64": {
+      "url": "https://go.dev/dl/go1.25.0.windows-arm64.zip",
+      "sha256": "27bab004c72b3d7bd05a69b6ec0fc54a309b4b78cc569dd963d8b3ec28bfdb8c"
+    }
+  }
+}

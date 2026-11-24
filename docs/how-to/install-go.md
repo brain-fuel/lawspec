@@ -52,6 +52,56 @@ core you built. `tools/hosts.sh go` builds the command into
 `go install` puts `lawspec` in `$(go env GOBIN)`, or `$(go env GOPATH)/bin`
 when `GOBIN` is unset; put that directory on your `PATH`.
 
+## Build a self-contained executable
+
+A build with the `embedcore` tag carries the core inside the executable. It
+needs neither the npm registry nor a kept copy, and checks the core against
+the pinned SHA-256 every time it starts. `tools/build-go-host.sh` makes one
+from a checkout whose `npm/host-core.wasm` is built
+(`tools/wasm-host-core.sh`):
+
+```sh
+tools/build-go-host.sh --platform windows-x64
+```
+
+The platforms are `windows-x64`, `windows-arm64`, `darwin-arm64`,
+`darwin-x64`, `linux-arm64` and `linux-x64`. The script checks the core against
+`pin.go`, copies it to `hosts/go/internal/core/embedded/host-core.wasm` (git
+ignores that file), builds with `CGO_ENABLED=0 go build -tags embedcore
+-trimpath -ldflags "-buildid= -s -w"`, and writes
+`.artifacts/go-host/<platform>/lawspec` (`lawspec.exe` on Windows) with its
+SHA-256 beside it. `--out <dir>` replaces `.artifacts/go-host`. Two builds
+with the same Go toolchain are byte for byte equal. The executable is about
+the size of the core, over 100 MB.
+
+`tools/go-toolchain.json` pins the Go toolchain (version, URL and SHA-256 for
+each platform) that the pip and Maven packages fetch to build this executable
+on a platform that has none.
+
+## Windows
+
+The Go host is the LawSpec executable for Windows. It runs on `windows/amd64`
+and `windows/arm64`, and is cross-built and unit-checked; it is not yet
+verified on Windows hardware. `go vet` and a compile of every package's tests
+for both architectures are the `go-windows-cross` step of
+`lawspec-dev ci`, and the logic that differs from POSIX is unit-tested on
+every host: paths, command resolution and batch-file quoting.
+
+- The core speaks absolute POSIX paths. The host presents `C:\Users\me` as
+  `/C:/Users/me` and a UNC path `\\server\share\dir` as `//server/share/dir`,
+  and accepts either spelling back.
+- The kept core and the compiled-code cache are under `%LOCALAPPDATA%`
+  (`os.UserCacheDir`).
+- A program is found as Windows does: in the working directory, then `PATH`,
+  with each `PATHEXT` extension. A `.cmd` or `.bat` file runs through
+  `cmd.exe /d /s /c` with the quoting `templates/npm/spawn.mjs` uses, and an
+  argument that cannot be quoted safely (a line break, or `%` in the batch
+  file's own path) is refused.
+- Linear memory is reserved with `VirtualAlloc` and committed as it grows.
+  Output to a console turns on virtual-terminal processing for colour.
+- Stopping a process ends it (Windows has no `SIGTERM`).
+- Canon is not available natively; there is no Canon package for Windows.
+
 ## First run
 
 ```sh

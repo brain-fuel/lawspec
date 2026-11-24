@@ -651,6 +651,8 @@ coreSteps sdkTests =
     -- ported commands byte for byte across hosts (ref:DEC-host-effect-abi).
     step "host-conformance" ["bash", "tools/hosts.sh", "conformance"],
     step "host-parity" ["bash", "tools/hosts.sh", "parity"],
+    -- The Go host for Windows is cross-built and unit-checked here, not run.
+    step "go-windows-cross" ["bash", "tools/go-windows-cross.sh"],
     step "hosts-jvm" ["bash", "tools/hosts.sh", "jvm"],
     step "hosts-jvm-maven" ["bash", "tools/hosts.sh", "jvm-maven"],
     step "hosts-jvm-gradle" ["bash", "tools/hosts.sh", "jvm-gradle"],
@@ -705,6 +707,19 @@ stepInputs name = case name of
           []
           [["node", "tools/ci-artifact-key.mjs", "parity"]]
       )
+  -- Vet and test compile of the Go host for Windows, and the Go toolchain
+  -- pin's shape (tools/check-go-toolchain.py).
+  "go-windows-cross" ->
+    Just
+      ( inputs
+          [ "hosts/go/",
+            "tools/go-windows-cross.sh",
+            "tools/check-go-toolchain.py",
+            "tools/go-toolchain.json"
+          ]
+          []
+          [["go", "version"], ["python3", "--version"]]
+      )
   "npm-lock" ->
     Just
       ( inputs
@@ -714,7 +729,7 @@ stepInputs name = case name of
             "component/native-packages.json"
           ]
           []
-          [["node", "--version"]]
+          [["python3", "--version"]]
       )
   -- The native and WebAssembly builds of the application, the hosts (the Go
   -- host's module and its pinned dependencies are under hosts/go), and the
