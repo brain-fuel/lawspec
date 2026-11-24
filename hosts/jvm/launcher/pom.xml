@@ -35,6 +35,15 @@
         <directory>src/main/resources-filtered</directory>
         <filtering>true</filtering>
       </resource>
+      <!-- The Go toolchain pin (tools/go-toolchain.json) the launcher uses to build the Go host
+           on a platform that has no jar. -->
+      <resource>
+        <directory>${maven.multiModuleProjectDirectory}/../../tools</directory>
+        <targetPath>dev/goforge/lawspec</targetPath>
+        <includes>
+          <include>go-toolchain.json</include>
+        </includes>
+      </resource>
       <!-- The manifest of staged binaries: SHA-256 and size by platform. -->
       <resource>
         <directory>${lawspec.natives}</directory>
@@ -83,7 +92,7 @@
               <Automatic-Module-Name>dev.goforge.lawspec</Automatic-Module-Name>
               <!-- The jars java -jar looks for beside this one, as
                    mvn dependency:copy and the release names them. -->
-              <Class-Path>lawspec-darwin-arm64-${project.version}.jar lawspec-darwin-x64-${project.version}.jar lawspec-linux-arm64-${project.version}.jar lawspec-linux-x64-${project.version}.jar lawspec-resources-${project.version}.jar</Class-Path>
+              <Class-Path>lawspec-darwin-arm64-${project.version}.jar lawspec-darwin-x64-${project.version}.jar lawspec-linux-arm64-${project.version}.jar lawspec-linux-x64-${project.version}.jar lawspec-windows-x64-${project.version}.jar lawspec-windows-arm64-${project.version}.jar lawspec-resources-${project.version}.jar</Class-Path>
             </manifestEntries>
           </archive>
         </configuration>

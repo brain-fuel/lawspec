@@ -3,6 +3,7 @@ package dev.goforge.lawspec.gradle;
 import dev.goforge.lawspec.Installation;
 import dev.goforge.lawspec.LawSpecException;
 import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import javax.inject.Inject;
@@ -128,8 +129,9 @@ public abstract class LawSpecTask extends DefaultTask
     try
     {
       File resources = getResourcesJar().isEmpty() ? null : getResourcesJar().getSingleFile();
-      installation = Installation.of(getNativeJar().getSingleFile().toPath(),
-          resources == null ? null : resources.toPath());
+      Path resourcesPath = resources == null ? null : resources.toPath();
+      installation = getNativeJar().isEmpty() ? Installation.built(resourcesPath)
+          : Installation.of(getNativeJar().getSingleFile().toPath(), resourcesPath);
     }
     catch (LawSpecException e)
     {

@@ -29,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -45,7 +46,8 @@ import java.util.zip.ZipFile;
  * way, and Rice's Tax's presets) is unpacked once per platform jar into {@code canon/<key>}. The
  * resources are unpacked once per resources jar. The cache is
  * {@code lawspec/jvm} in the user cache directory ({@code ~/Library/Caches} on macOS,
- * {@code $XDG_CACHE_HOME} or {@code ~/.cache} on Linux), or the directory the
+ * {@code %LOCALAPPDATA%} on Windows, {@code $XDG_CACHE_HOME} or {@code ~/.cache} on Linux), or the
+ * directory the
  * {@value #CACHE_PROPERTY} system property or {@code LAWSPEC_JVM_CACHE} names.
  *
  * <p>
@@ -92,8 +94,12 @@ public final class Installation
    */
   public static Installation locate()
   {
-    String platform = Platform.current();
     String version = launcherVersion();
+    if (!Platform.isShipped())
+    {
+      return local(version);
+    }
+    String platform = Platform.current();
     String artifact = "lawspec-" + platform;
     Source binary = configured(NATIVE_JAR_PROPERTY, "LAWSPEC_NATIVE_JAR")
         .or(() -> onClassPath(nativeEntry(platform))).or(() -> inLocalRepository(artifact, version))
@@ -107,6 +113,42 @@ public final class Installation
         .or(() -> onClassPath(RESOURCES_MARKER))
         .or(() -> inLocalRepository("lawspec-resources", version));
     return unpack(platform, version, binary, resources.orElse(null));
+  }
+
+  /**
+   * Returns the Go host built on this machine, for a platform that has no platform jar: it finds
+   * a Go toolchain (the {@code go} on the {@code PATH} if it is new enough, else the pinned one,
+   * downloaded and verified) and runs {@code go install} of this version's command, once; see
+   * {@link LocalGo}. The resources jar is found as {@link #locate()} finds it.
+   *
+   * @param version the LawSpec version to build
+   * @return the installation, with no Canon bundle
+   * @throws LawSpecException if the host cannot be built
+   */
+  private static Installation local(String version)
+  {
+    return built(configured(RESOURCES_JAR_PROPERTY, "LAWSPEC_RESOURCES_JAR")
+        .or(() -> onClassPath(RESOURCES_MARKER))
+        .or(() -> inLocalRepository("lawspec-resources", version)).orElse(null));
+  }
+
+  /**
+   * Returns the installation a build plugin uses on a platform that has no platform jar.
+   *
+   * @param resourcesJar the {@code dev.goforge:lawspec-resources} jar, or {@code null}
+   * @return the locally built Go host, with the resources unpacked
+   * @throws LawSpecException if the host cannot be built
+   */
+  public static Installation built(Path resourcesJar)
+  {
+    String version = launcherVersion();
+    Path binary = LocalGo.ensure(cacheDirectory(), version);
+    Path unpacked =
+        resourcesJar == null ? null : unpackResources(cacheDirectory(), version, resourcesJar);
+    String osName = System.getProperty("os.name", "");
+    String osArch = System.getProperty("os.arch", "");
+    return new Installation(Platform.goTarget(osName, osArch).orElse("local"), version, binary,
+        unpacked, null);
   }
 
   /**
@@ -245,7 +287,7 @@ public final class Installation
 
   private static String nativeEntry(String platform)
   {
-    return PACKAGE + "native/" + platform + "/lawspec";
+    return PACKAGE + "native/" + platform + "/" + Platform.executable(platform);
   }
 
   private static String canonPrefix(String platform)
@@ -336,8 +378,7 @@ public final class Installation
               + " does not match this launcher's manifest: SHA-256 " + actual + ", expected "
               + sha256 + ".");
         }
-        Files.setPosixFilePermissions(partial.resolve("canon"),
-            PosixFilePermissions.fromString("rwxr-xr-x"));
+        makeExecutable(partial.resolve("canon"));
         try
         {
           move(partial, directory);
@@ -364,7 +405,7 @@ public final class Installation
       Source source)
   {
     Path directory = cache.resolve("native").resolve(sha256);
-    Path binary = directory.resolve("lawspec");
+    Path binary = directory.resolve(Platform.executable(platform));
     try
     {
       if (Files.isRegularFile(binary) && Files.size(binary) == size && Files.isExecutable(binary))
@@ -388,7 +429,7 @@ public final class Installation
               + " does not match this launcher's manifest: SHA-256 " + actual + ", expected "
               + sha256 + ".");
         }
-        Files.setPosixFilePermissions(partial, PosixFilePermissions.fromString("rwxr-xr-x"));
+        makeExecutable(partial);
         move(partial, binary);
       }
       finally
@@ -475,6 +516,15 @@ public final class Installation
     }
   }
 
+  // Windows has no POSIX permissions; a file there runs by its .exe name.
+  private static void makeExecutable(Path file) throws IOException
+  {
+    if (file.getFileSystem().supportedFileAttributeViews().contains("posix"))
+    {
+      Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
+    }
+  }
+
   private static void move(Path from, Path to) throws IOException
   {
     try
@@ -509,19 +559,39 @@ public final class Installation
     {
       return Path.of(configured.get()).toAbsolutePath().normalize();
     }
-    Path home = Path.of(System.getProperty("user.home"));
-    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-    Path base;
+    List<String> parts = cacheParts(System.getProperty("os.name", ""),
+        System::getenv, System.getProperty("user.home"));
+    return Path.of(parts.get(0), parts.subList(1, parts.size()).toArray(String[]::new));
+  }
+
+  /**
+   * Returns the default cache directory as its base directory followed by the names below it:
+   * {@code ~/Library/Caches} on macOS, {@code %LOCALAPPDATA%} on Windows ({@code
+   * ~\AppData\Local} if that is unset) and {@code $XDG_CACHE_HOME} or {@code ~/.cache} elsewhere.
+   * The names are kept short on Windows, whose paths are limited to 260 characters unless the
+   * user lifted the limit.
+   *
+   * @param osName the {@code os.name} system property
+   * @param environment looks up an environment variable
+   * @param home the user's home directory
+   * @return the base directory and then each name below it
+   */
+  static List<String> cacheParts(String osName, UnaryOperator<String> environment, String home)
+  {
+    String os = osName.toLowerCase(Locale.ROOT);
     if (os.startsWith("mac"))
     {
-      base = home.resolve("Library").resolve("Caches");
+      return List.of(home, "Library", "Caches", "lawspec", "jvm");
     }
-    else
+    if (os.startsWith("windows"))
     {
-      String xdg = System.getenv("XDG_CACHE_HOME");
-      base = xdg != null && !xdg.isEmpty() ? Path.of(xdg) : home.resolve(".cache");
+      String local = environment.apply("LOCALAPPDATA");
+      return local != null && !local.isEmpty() ? List.of(local, "lawspec", "jvm")
+          : List.of(home, "AppData", "Local", "lawspec", "jvm");
     }
-    return base.resolve("lawspec").resolve("jvm");
+    String xdg = environment.apply("XDG_CACHE_HOME");
+    return xdg != null && !xdg.isEmpty() ? List.of(xdg, "lawspec", "jvm")
+        : List.of(home, ".cache", "lawspec", "jvm");
   }
 
   private static Optional<String> setting(String property, String variable)
