@@ -28,6 +28,7 @@ import path from 'node:path';
 import {isatty} from 'node:tty';
 import {MessageChannel, Worker} from 'node:worker_threads';
 import {corePath, nativePath} from './core-path.mjs';
+import {invocation} from './spawn.mjs';
 
 const ABI = 2;
 
@@ -643,11 +644,19 @@ export function createEffects({platform = process.platform, files = {}} = {})
     {
       throw new HostError('invalid', 'spawn needs a program');
     }
-    const child = spawn(nativePath(platform, program), args, {
-      cwd: absolute(platform, request.cwd),
-      env: request.env ?? process.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
+    // On Windows, PATHEXT resolution and batch files through cmd.exe, as
+    // for every tool LawSpec starts (spawn.mjs).
+    const plan = invocation(
+      nativePath(platform, program),
+      args,
+      {
+        cwd: absolute(platform, request.cwd),
+        env: request.env ?? process.env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      },
+      {platform},
+    );
+    const child = spawn(plan.file, plan.args, plan.options);
     await new Promise((resolve, reject) =>
     {
       child.once('spawn', resolve);
