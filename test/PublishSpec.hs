@@ -11,6 +11,7 @@ import Data.List (isInfixOf, isPrefixOf)
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.Map.Strict as M
 import Publish (Options (..), parseOptions, summaryTable)
+import Publish.Ax
 import Publish.Bundle
 import Publish.Exec
 import Publish.GitHub
@@ -22,6 +23,8 @@ import Publish.Source
 import Publish.Types
 import Publish.Version
 import System.Directory (createDirectoryIfMissing)
+import System.Environment (lookupEnv, setEnv, unsetEnv)
+import Control.Exception (finally)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.Process (readProcessWithExitCode)
@@ -68,13 +71,13 @@ goodActuals =
 
 manifestFor :: M.Map FilePath Actual -> Manifest
 manifestFor actuals =
-  Manifest "1.0.0" "c0ffee" [Entry p (actualSha256 a) (actualSize a) (channelOfPath p) | (p, a) <- M.toList actuals]
+  Manifest "1.0.0" "c0ffee" [entryFor p (actualSha256 a) (actualSize a) | (p, a) <- M.toList actuals]
 
 pkg :: String -> String -> Pkg
 pkg name integrity = Pkg name "1.0.0" ("npm/" ++ name ++ ".tgz") integrity
 
 fakeBundle :: Bundle
-fakeBundle = Bundle "/nowhere" (manifestFor goodActuals) goodActuals Nothing
+fakeBundle = Bundle "/nowhere" (manifestFor goodActuals) goodActuals
 
 spec :: Spec
 spec = describe "lawspec-dev publish" $ do
@@ -164,10 +167,26 @@ spec = describe "lawspec-dev publish" $ do
       verifyManifest "1.0.0" "c0ffee" (manifestFor goodActuals) (M.insert "pypi/lawspec-1.0.0.tar.gz" ((emptyActual "pysha") {actualSize = 9}) goodActuals) `shouldSatisfy` any ("size of" `isInfixOf`)
     it "rejects a manifest for another version and unsafe paths" $ do
       verifyManifest "2.0.0" "c0ffee" (manifestFor goodActuals) goodActuals `shouldSatisfy` any ("manifest.json is for version" `isInfixOf`)
-      let evil = (manifestFor goodActuals) {manifestFiles = [Entry "../escape" "x" 3 ".."]}
+      let evil = (manifestFor goodActuals) {manifestFiles = [entryFor "../escape" "x" 3]}
       verifyManifest "1.0.0" "c0ffee" evil M.empty `shouldSatisfy` any ("unsafe manifest path" `isInfixOf`)
     it "rejects a bundle built at another commit than the tag" $
       verifyManifest "1.0.0" "deadbeef" (manifestFor goodActuals) goodActuals `shouldSatisfy` any ("built at commit" `isInfixOf`)
+    it "names each release asset after its path, flat" $ do
+      assetNameOf "npm/goforgedev-core-0.36.3.tgz" `shouldBe` "npm.goforgedev-core-0.36.3.tgz"
+      assetNameOf "maven/central-staging.tar" `shouldBe` "maven.central-staging.tar"
+      map entryAsset (manifestFiles (manifestFor goodActuals)) `shouldSatisfy` all (notElem '/')
+    it "rejects an asset name that is not the path's, or is reused or reserved" $ do
+      let entries = manifestFiles (manifestFor goodActuals)
+          with changed = (manifestFor goodActuals) {manifestFiles = changed}
+          renamed = [e {entryAsset = "other.tgz"} | e <- take 1 entries] ++ drop 1 entries
+          reserved = [e {entryAsset = "manifest.json"} | e <- take 1 entries] ++ drop 1 entries
+      manifestShapeProblems "1.0.0" "c0ffee" (with renamed) `shouldSatisfy` any ("is not npm." `isInfixOf`)
+      manifestShapeProblems "1.0.0" "c0ffee" (with reserved) `shouldSatisfy` any ("reserved" `isInfixOf`)
+      manifestShapeProblems "1.0.0" "c0ffee" (with (entries ++ take 1 entries)) `shouldSatisfy` any ("duplicate asset name" `isInfixOf`)
+      manifestShapeProblems "1.0.0" "c0ffee" (manifestFor goodActuals) `shouldBe` []
+    it "reads a manifest from before assets were named, by deriving the names" $
+      parseManifest "{\"version\":\"1\",\"commit\":\"c\",\"files\":[{\"path\":\"npm/a.tgz\",\"sha256\":\"s\",\"size\":1,\"channel\":\"npm\"}]}"
+        `shouldBe` Right (Manifest "1" "c" [entryFor "npm/a.tgz" "s" 1])
     it "round-trips the manifest as JSON" $
       parseManifest (BL.toStrict (encodeManifest (manifestFor goodActuals))) `shouldBe` Right (manifestFor goodActuals)
     it "verifies real files on disk and catches a byte changed after the manifest" $
@@ -175,7 +194,7 @@ spec = describe "lawspec-dev publish" $ do
         createDirectoryIfMissing True (dir </> "pypi")
         writeFile (dir </> "pypi/a.whl") "abc"
         actuals <- scanFiles dir
-        let manifest = Manifest "1.0.0" "c0ffee" [Entry p (actualSha256 a) (actualSize a) "pypi" | (p, a) <- M.toList actuals]
+        let manifest = Manifest "1.0.0" "c0ffee" [entryFor p (actualSha256 a) (actualSize a) | (p, a) <- M.toList actuals]
         verifyManifest "1.0.0" "c0ffee" manifest actuals `shouldBe` []
         writeFile (dir </> "pypi/a.whl") "abd"
         changed <- scanFiles dir
@@ -326,6 +345,131 @@ spec = describe "lawspec-dev publish" $ do
       tokenFileOk 0o640 `shouldBe` False
       tokenFileOk 0o644 `shouldBe` False
 
+  describe "downloading the release's assets" $ do
+    let bytesOf path = path ++ "\n"
+        build = do
+          let files = ["npm/a.tgz", "pypi/b.whl"]
+              sha path = withScratch "publish-sha" $ \d -> writeFile (d </> "f") (bytesOf path) >> sha256File (d </> "f")
+          entries <- mapM (\p -> (\h -> entryFor p h (fromIntegral (length (bytesOf p)))) <$> sha p) files
+          pure (Manifest "1.0.0" "c0ffee" entries)
+        -- A fake release: each asset's content is its name; fetching writes it.
+        assetFor name size = Asset name size Nothing ("https://api/" ++ name)
+        fetchFrom manifest target asset file
+          | assetName asset == "manifest.json" = BL.writeFile file (encodeManifest manifest) >> pure (Right ())
+          | assetName asset `elem` map entryAsset (manifestFiles manifest) = writeFile file (bytesOf (target asset)) >> pure (Right ())
+          | otherwise = pure (Left "no such asset")
+        wanted asset = [entryPath e | e <- [entryFor "npm/a.tgz" "" 0, entryFor "pypi/b.whl" "" 0], entryAsset e == assetName asset] !! 0
+        release manifest = Release "u" (assetFor "manifest.json" (fromIntegral (BL.length (encodeManifest manifest))) : [assetFor (entryAsset e) (entrySize e) | e <- manifestFiles manifest])
+    it "fetches manifest.json first, then each file to its manifest path" $
+      withScratch "publish-dl" $ \dir -> do
+        manifest <- build
+        result <- fetchAssets (fetchFrom manifest wanted) (release manifest) "1.0.0" "c0ffee" (dir </> "bundle")
+        result `shouldBe` Right (dir </> "bundle")
+        readFile (dir </> "bundle/npm/a.tgz") `shouldReturn` bytesOf "npm/a.tgz"
+        readFile (dir </> "bundle/pypi/b.whl") `shouldReturn` bytesOf "pypi/b.whl"
+        actuals <- scanFiles (dir </> "bundle")
+        verifyManifest "1.0.0" "c0ffee" manifest actuals `shouldBe` []
+    it "refuses a release that lacks an asset, or whose file differs from the manifest" $
+      withScratch "publish-dl" $ \dir -> do
+        manifest <- build
+        let short = (release manifest) {releaseAssets = filter ((/= "pypi.b.whl") . assetName) (releaseAssets (release manifest))}
+        missing <- fetchAssets (fetchFrom manifest wanted) short "1.0.0" "c0ffee" (dir </> "one")
+        missing `shouldSatisfy` either ("no asset pypi.b.whl" `isInfixOf`) (const False)
+        let tampered asset file = if assetName asset == "npm.a.tgz" then writeFile file "evil!!\n" >> pure (Right ()) else fetchFrom manifest wanted asset file
+        wrong <- fetchAssets tampered (release manifest) "1.0.0" "c0ffee" (dir </> "two")
+        wrong `shouldSatisfy` either ("npm.a.tgz" `isInfixOf`) (const False)
+    it "refuses a manifest for another version before downloading any file" $
+      withScratch "publish-dl" $ \dir -> do
+        manifest <- build
+        calls <- newIORef (0 :: Int)
+        let counting asset file = modifyIORef calls (+ 1) >> fetchFrom manifest wanted asset file
+        result <- fetchAssets counting (release manifest) "2.0.0" "c0ffee" (dir </> "bundle")
+        result `shouldSatisfy` either ("unusable" `isInfixOf`) (const False)
+        readIORef calls `shouldReturn` 1
+    it "needs an empty directory" $
+      withScratch "publish-dl" $ \dir -> do
+        manifest <- build
+        createDirectoryIfMissing True (dir </> "bundle")
+        writeFile (dir </> "bundle/old") "x"
+        fetchAssets (fetchFrom manifest wanted) (release manifest) "1.0.0" "c0ffee" (dir </> "bundle") `shouldThrow` anyIOException
+
+  describe "ax publishing" $ do
+    let toml =
+          unlines
+            [ "schema_version = 2",
+              "version = \"1.0.0\"",
+              "targets = [\"npm\", \"mvn\"]",
+              "[npm]",
+              "registry = \"https://registry.npmjs.org\"",
+              "packages = [\"old=old.tgz\"]",
+              "[pypi]",
+              "project = \"lawspec\"",
+              "files = [\"old.whl\"]",
+              "[go]",
+              "tag_prefix = \"hosts/go/\""
+            ]
+    it "places npm packages under names assayxport.toml can state" $ do
+      npmFileName "@goforgedev/compiler-darwin-arm64" "1.0.0" `shouldBe` "goforgedev-compiler-darwin-arm64-1.0.0.tgz"
+      npmFileName "lawspec" "1.0.0" `shouldBe` "lawspec-1.0.0.tgz"
+      npmEntry "1.0.0" "@goforgedev/core" `shouldBe` "@goforgedev/core=.artifacts/publish/1.0.0/npm/goforgedev-core-1.0.0.tgz"
+      npmEntry "1.0.0" "lawspec" `shouldBe` "lawspec=.artifacts/publish/1.0.0/npm/lawspec-1.0.0.tgz@latest"
+      pypiEntry "1.0.0" "pypi/lawspec-1.0.0.tar.gz" `shouldBe` ".artifacts/publish/1.0.0/pypi/lawspec-1.0.0.tar.gz"
+    it "reads the lists and the version of the config" $ do
+      listValue "" "targets" toml `shouldBe` Just ["npm", "mvn"]
+      listValue "npm" "packages" toml `shouldBe` Just ["old=old.tgz"]
+      listValue "pypi" "files" toml `shouldBe` Just ["old.whl"]
+      listValue "go" "files" toml `shouldBe` Nothing
+      versionLine toml `shouldBe` Just "1.0.0"
+    it "replaces only the npm and pypi lists, each in its own section" $ do
+      let synced = syncConfig ["a=x.tgz", "b=y.tgz"] ["z.whl"] toml
+      listValue "npm" "packages" synced `shouldBe` Just ["a=x.tgz", "b=y.tgz"]
+      listValue "pypi" "files" synced `shouldBe` Just ["z.whl"]
+      listValue "" "targets" synced `shouldBe` listValue "" "targets" toml
+      syncConfig [] [] toml `shouldBe` toml
+    it "runs ax in the worktree with the target flag, once, on a config that lists the bundle" $
+      withScratch "publish-ax" $ \dir -> do
+        let fake = dir </> "ax"
+            log' = dir </> "calls"
+        writeFile fake ("#!/bin/sh\necho \"$PWD $*\" >> " ++ log' ++ "\n")
+        _ <- readProcessWithExitCode "chmod" ["+x", fake] ""
+        createDirectoryIfMissing True (dir </> "tree")
+        withEnv "AX" fake $ do
+          done <- axPublish (AxSetup "1.0.0" toml False) (dir </> "tree") "--npm" ["a=x.tgz"] [] []
+          done `shouldBe` Right "ax publish --npm finished"
+        calls <- readFile log'
+        lines calls `shouldSatisfy` (\ls -> length ls == 1 && " publish --npm --config " `isInfixOf` head ls && "/tree publish" `isInfixOf` head ls)
+    it "does not pass --config when the committed lists already match" $
+      withScratch "publish-ax" $ \dir -> do
+        let fake = dir </> "ax"
+            log' = dir </> "calls"
+        writeFile fake ("#!/bin/sh\necho \"$*\" >> " ++ log' ++ "\n")
+        _ <- readProcessWithExitCode "chmod" ["+x", fake] ""
+        createDirectoryIfMissing True (dir </> "tree")
+        withEnv "AX" fake $ do
+          done <- axPublish (AxSetup "1.0.0" toml False) (dir </> "tree") "--go" [] [] []
+          done `shouldBe` Right "ax publish --go finished"
+          _ <- axPublish (AxSetup "1.0.0" toml False) (dir </> "tree") "--mvn" [] [] ["--maven-settings-path", "/s.xml"]
+          pure ()
+        readFile log' `shouldReturn` "publish --go\npublish --mvn --maven-settings-path /s.xml\n"
+    it "reports a failing ax, a missing ax and a config for another version" $
+      withScratch "publish-ax" $ \dir -> do
+        let fake = dir </> "ax"
+        writeFile fake "#!/bin/sh\nexit 3\n"
+        _ <- readProcessWithExitCode "chmod" ["+x", fake] ""
+        createDirectoryIfMissing True (dir </> "tree")
+        withEnv "AX" fake (axPublish (AxSetup "1.0.0" toml False) (dir </> "tree") "--npm" [] [] [])
+          >>= (`shouldSatisfy` either ((== "AX_PUBLISH_FAILED") . fst) (const False))
+        withEnv "AX" (dir </> "absent") (axPublish (AxSetup "1.0.0" toml False) (dir </> "tree") "--npm" [] [] [])
+          >>= (`shouldSatisfy` either ((== "AX_MISSING") . fst) (const False))
+        axPublish (AxSetup "2.0.0" toml False) (dir </> "tree") "--npm" [] [] []
+          >>= (`shouldSatisfy` either ((== "AX_CONFIG_VERSION") . fst) (const False))
+    it "hard-links or copies a file into the worktree and replaces what was there" $
+      withScratch "publish-place" $ \dir -> do
+        writeFile (dir </> "src") "one"
+        placeFile (dir </> "src") (dir </> "tree/.artifacts/publish/1/npm/a.tgz")
+        placeFile (dir </> "src") (dir </> "tree/.artifacts/publish/1/npm/a.tgz")
+        readFile (dir </> "tree/.artifacts/publish/1/npm/a.tgz") `shouldReturn` "one"
+
   describe "running channels" $ do
     let fake counter decision = Channel Npm (pure decision) (modifyIORef counter (+ (1 :: Int)) >> pure (Right "done"))
     it "publishes once when the check says there is work" $ do
@@ -358,6 +502,10 @@ spec = describe "lawspec-dev publish" $ do
       lines (summaryTable [(Npm, Already "same"), (Go, Failed "GO_TAG_MISMATCH" "x")])
         `shouldSatisfy` (\ls -> length ls == 4 && any ("go" `isPrefixOf`) ls)
   where
+    withEnv name value action = do
+      old <- lookupEnv name
+      setEnv name value
+      action `finally` maybe (unsetEnv name) (setEnv name) old
     isAlready = \case AlreadyPublished _ -> True; _ -> False
     isNeeds = \case NeedsPublish _ -> True; _ -> False
     isRefused code = \case Refused c _ -> c == code; _ -> False

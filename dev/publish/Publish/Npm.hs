@@ -1,8 +1,9 @@
 -- | The npm channel: the ten packages in the bundle, platform packages
--- first, then @goforgedev/core, then @lawspec@ with @--tag latest@. Each is
+-- first, then @goforgedev/core, then @lawspec@ (tagged @latest@). Each is
 -- compared with the registry's @dist.integrity@ before anything is
--- published, and published with the npm CLI on the owner's terminal so web
--- login works.
+-- published; publishing is @ax publish --npm@ in a worktree of the tag, with
+-- the packages unpacked there, on the owner's terminal so npm's web login
+-- works.
 module Publish.Npm
   ( Pkg (..),
     PkgState (..),
@@ -21,8 +22,10 @@ import qualified Data.ByteString as B
 import Data.Char (isSpace)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sortOn)
 import qualified Data.Map.Strict as M
+import Publish.Ax
 import Publish.Bundle
 import Publish.Exec
+import Publish.Maven (worktreeBase)
 import Publish.Types
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -101,8 +104,8 @@ viewIntegrity reg pkg = do
       | "E404" `isInfixOf` err || "404" `isInfixOf` err -> Right Nothing
       | otherwise -> Left ("npm view " ++ pkgName pkg ++ "@" ++ pkgVersion pkg ++ " failed: " ++ filter (/= '\n') (take 300 err))
 
-npmChannel :: Maybe Bundle -> Channel
-npmChannel bundle = Channel Npm decide publish
+npmChannel :: FilePath -> String -> AxSetup -> Maybe Bundle -> Channel
+npmChannel repository version setup bundle = Channel Npm decide publish
   where
     states = case bundle of
       Nothing -> pure (Left "no bundle")
@@ -127,16 +130,12 @@ npmChannel bundle = Channel Npm decide publish
     publish = case bundle of
       Nothing -> pure (Left ("NO_BUNDLE", "no bundle with the npm packages"))
       Just b -> do
-        reg <- registry
-        s <- states
-        case s of
-          Left e -> pure (Left ("NPM_REGISTRY_ERROR", e))
-          Right ss -> go b reg [p | (p, NotPublished) <- ss] (0 :: Int)
-    go _ _ [] n = pure (Right ("published " ++ show n ++ " package(s)"))
-    go b reg (p : rest) n = do
-      let tag = if pkgName p == "lawspec" then ["--tag", "latest"] else []
-      putStrLn ("npm publish " ++ pkgName p ++ "@" ++ pkgVersion p)
-      code <- runInherited Nothing [] "npm" (["publish", bundleRoot b </> pkgPath p, "--access", "public", "--registry", reg] ++ tag)
-      case code of
-        ExitSuccess -> go b reg rest (n + 1)
-        ExitFailure c -> pure (Left ("NPM_PUBLISH_FAILED", "npm publish " ++ pkgName p ++ "@" ++ pkgVersion p ++ " exited " ++ show c ++ "; rerun to continue"))
+        found <- packagesIn b
+        base <- worktreeBase repository
+        tree <- tagWorktree repository base version
+        case (found, tree) of
+          (Left e, _) -> pure (Left ("NPM_PACKAGES", e))
+          (_, Left e) -> pure (Left e)
+          (Right pkgs, Right worktree) -> do
+            mapM_ (\p -> placeFile (bundleRoot b </> pkgPath p) (worktree </> publishDirectory version </> "npm" </> npmFileName (pkgName p) (pkgVersion p))) pkgs
+            axPublish setup worktree "--npm" (map (npmEntry version . pkgName) pkgs) [] []

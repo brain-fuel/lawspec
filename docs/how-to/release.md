@@ -39,7 +39,8 @@ make bump VERSION=0.36.4
 
 `lawspec-dev bump` sets the version in `package.yaml` (Stack writes
 `lawspec.cabal` from it), `wasm/lawspec-wasm.cabal`, the Rust conformance crate
-(`runtime/rust/Cargo.toml`, `Cargo.lock`) and `canon.yaml`, updates install
+(`runtime/rust/Cargo.toml`, `Cargo.lock`), `canon.yaml` and `assayxport.toml` (its
+version and every package and wheel name that carries it), updates install
 instructions that name the version (`lawspec@x.y.z`) in the README and docs,
 then regenerates `npm/package.json` and the CLI's `--version`.
 
@@ -174,12 +175,16 @@ deploy:deploy` and the Gradle publish). It writes `.artifacts/0.36.4/release/`:
 | `maven/central-staging.tar` | the Maven staging repository | Maven Central |
 | `pypi/*.whl`, `pypi/lawspec-0.36.4.tar.gz` | six wheels and the sdist | PyPI |
 | `go/lawspec-windows-{x64,arm64}.exe` | the Go hosts for Windows | (in the wheels and jars) |
-| `manifest.json` | `{version, commit, files: [{path, sha256, size, channel}]}` | |
+| `manifest.json` | `{version, commit, files: [{path, sha256, size, channel, asset}]}` | |
 
-and `.artifacts/0.36.4/lawspec-0.36.4-release.tar`, the same files in one
-archive, which the GitHub release carries. Equal inputs give equal bytes
-where the tools are deterministic (the wheels, the Go hosts, the archives and
-the manifest).
+The GitHub release carries every file as its own asset, plus `manifest.json`,
+because GitHub caps an asset at 2 GiB and the bundle is larger as one archive.
+An asset's name is the manifest's `asset`: the path with its slashes turned
+into dots, so `npm/goforgedev-core-0.36.4.tgz` is
+`npm.goforgedev-core-0.36.4.tgz` and `maven/central-staging.tar` is
+`maven.central-staging.tar`. Publish refuses a manifest whose asset names are
+not exactly these. Equal inputs give equal bytes where the tools are
+deterministic (the wheels, the Go hosts, the Maven archive and the manifest).
 
 ## 7. Tag and push
 
@@ -208,7 +213,9 @@ and publishes every channel in a fixed order. `TARGETS` takes `github`,
 `npm`, `maven`, `pypi` and `go`.
 
 **The bundle** comes from the first place that has it: the GitHub release's
-assets, the local worktree whose HEAD is the tag (its
+assets (`manifest.json` first, then each file it lists into a new empty
+directory, each checked against the manifest and the release's own size and
+digest as it arrives), the local worktree whose HEAD is the tag (its
 `.artifacts/0.36.4/release`, which is step 6), or a rebuild in a fresh
 `../lawspec-wt/release-0.36.4` worktree of the tag, which takes hours and is
 announced before it starts. When none works, the command lists every reason.
@@ -230,11 +237,29 @@ failed), and exits non-zero if any channel failed.
 
 | Channel | Already published when | Published by |
 |---|---|---|
-| `github` | release `v0.36.4` exists and its assets match by name, size and digest | the REST API: it creates the release with the version's `CHANGELOG.md` section as the notes and attaches the release tar and `manifest.json` |
-| `npm` | `npm view name@0.36.4 dist.integrity` equals the bundle's SHA-512 | `npm publish <archive> --access public`, the platform packages first, then `@goforgedev/core`, then `lawspec` with `--tag latest` |
-| `maven` | each POM's SHA-1 on `repo1.maven.org` equals the staged one | `ax publish` in a clean worktree of the tag |
-| `pypi` | each file's SHA-256 on PyPI equals the bundle's | `python3 -m twine upload` (`pip install twine`) |
-| `go` | `hosts/go/v0.36.4` on `origin` names the commit of `v0.36.4` | the annotated tag `hosts/go/v0.36.4` ("LawSpec Go host 0.36.4"), pushed alone, then the module proxy is polled until it serves it |
+| `github` | release `v0.36.4` exists and its assets match by name, size and digest | the REST API: it creates the release with the version's `CHANGELOG.md` section as the notes and attaches one asset per bundle file and `manifest.json` |
+| `npm` | `npm view name@0.36.4 dist.integrity` equals the bundle's SHA-512 | `ax publish --npm`: the platform packages first, then `@goforgedev/core`, then `lawspec` (tagged `latest`), through `npm publish` on your terminal |
+| `maven` | each POM's SHA-1 on `repo1.maven.org` equals the staged one | `ax publish --mvn` |
+| `pypi` | each file's SHA-256 on PyPI equals the bundle's | `ax publish --pypi` |
+| `go` | `hosts/go/v0.36.4` on `origin` names the commit of `v0.36.4` | `ax publish --go`: the annotated tag `hosts/go/v0.36.4` (`tag_prefix = "hosts/go/"`), pushed alone, then ax waits for the module proxy and pkg.go.dev to serve it |
+
+The four ax channels share one way of working. ax refuses anything but a clean
+checkout of the tag, so publish makes (or reuses) a worktree of the tag,
+`../lawspec-wt/publish-0.36.4` (an existing `maven-0.36.4` is reused, which
+keeps its ax state), puts the verified bundle files into the ignored
+`.artifacts/publish/0.36.4/` of it (hard links where it can, else copies; the
+npm packages under `goforgedev-<name>-0.36.4.tgz`, so that `assayxport.toml`
+can name them without the content hash a compiler package carries) and the
+Maven staging repository into the ignored `hosts/jvm/target/central-staging`,
+and runs `ax publish --npm|--mvn|--pypi|--go` there. What each target
+publishes is the tag's `assayxport.toml` (schema 2: `targets`, `[npm]
+packages` in publishing order, `[pypi] files`, `[go]`, and the Maven keys);
+`lawspec-dev bump` keeps every version in it. When its lists differ from the
+bundle's files (a wheel's macOS tag depends on the machine that built it),
+publish says so and runs ax on a copy outside the checkout that lists the
+bundle's files. A release whose tag predates schema 2 names a complete
+`assayxport.toml` in `LAWSPEC_PUBLISH_AX_CONFIG` instead. `--check` never
+runs ax: the checks above are its whole job.
 
 The Go module is published after npm, because the Go host downloads
 `@goforgedev/core`; it does not run when npm failed. Credentials stay outside
@@ -242,19 +267,20 @@ the repository and are never printed:
 
 - GitHub: `GITHUB_TOKEN`, or `~/.config/lawspec/github-token` (mode 0600).
 - npm: your `npm login`.
-- Maven Central: `ax` (on `PATH`, or `AX`) with the Portal settings at
-  `LAWSPEC_MAVEN_SETTINGS` (default `~/para/projects/goforge/maven_settings.xml`);
-  it is never read by `lawspec-dev`. `ax publish` checks that the checkout is
-  exactly the tag and clean, so the maven channel makes
-  `../lawspec-wt/maven-0.36.4` if it is missing, puts the staging repository
-  in its ignored `hosts/jvm/target/central-staging` and runs `ax` there; it
-  resumes from `.assayxport/releases/0.36.4.json`.
+- ax v0.27.0 or newer (the release that adds the npm, PyPI and Go targets),
+  on `PATH` or named by `AX`. It reads its own credentials; `lawspec-dev`
+  never does. It keeps its progress in `.assayxport/releases/0.36.4.<target>.json`
+  of the tag worktree and resumes from it.
+- npm: your `npm login`, or `NPM_TOKEN`.
+- Maven Central: `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`, or the
+  Portal settings at `LAWSPEC_MAVEN_SETTINGS` (default
+  `~/para/projects/goforge/maven_settings.xml`), which publish passes to ax.
 - PyPI: `PYPI_API_TOKEN`, or `~/.pypirc`.
 
-Tests point the endpoints elsewhere with `LAWSPEC_PUBLISH_GITHUB_API`,
-`LAWSPEC_PUBLISH_NPM_REGISTRY`, `LAWSPEC_PUBLISH_MAVEN_REPO`,
-`LAWSPEC_PUBLISH_PYPI_URL` (and `LAWSPEC_PUBLISH_PYPI_UPLOAD_URL`) and
-`LAWSPEC_PUBLISH_GO_PROXY`.
+Tests point the endpoints that the checks read elsewhere with
+`LAWSPEC_PUBLISH_GITHUB_API`, `LAWSPEC_PUBLISH_NPM_REGISTRY`,
+`LAWSPEC_PUBLISH_MAVEN_REPO`, `LAWSPEC_PUBLISH_PYPI_URL` and
+`LAWSPEC_PUBLISH_GO_PROXY`, and put a fake `ax` in `AX`.
 
 ## 9. Verify the registry
 

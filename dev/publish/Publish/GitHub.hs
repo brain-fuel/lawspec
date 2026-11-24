@@ -1,6 +1,8 @@
--- | The GitHub channel: the release @v<version>@ with the bundle's tar and
--- manifest.json as assets, through the REST API (never the gh CLI). Also the
--- first place a bundle is looked for.
+-- | The GitHub channel: the release @v<version>@ with one asset per bundle
+-- file (named by the manifest's @asset@ field) and manifest.json, through the
+-- REST API (never the gh CLI). Also the first place a bundle is looked for:
+-- manifest.json first, then each file it lists. GitHub caps an asset at
+-- 2 GiB, which is why the bundle is not one archive.
 module Publish.GitHub
   ( Release (..),
     Asset (..),
@@ -14,10 +16,12 @@ module Publish.GitHub
     loadToken,
     githubChannel,
     githubBundle,
+    fetchAssets,
+    bundleAssets,
   )
 where
 
-import Control.Monad (forM)
+import Control.Monad (forM, unless)
 import qualified Data.Aeson as A
 import qualified Data.Aeson.Types as A
 import qualified Data.ByteString as B
@@ -30,9 +34,9 @@ import Data.Maybe (listToMaybe)
 import Publish.Bundle
 import Publish.Exec
 import Publish.Types
-import System.Directory (doesFileExist, getFileSize, getHomeDirectory)
+import System.Directory (createDirectoryIfMissing, doesFileExist, getFileSize, getHomeDirectory, listDirectory)
 import System.Environment (lookupEnv)
-import System.FilePath ((</>))
+import System.FilePath (takeDirectory, (</>))
 import System.Posix.Files (fileMode, getFileStatus)
 import System.Posix.Types (FileMode)
 
@@ -184,15 +188,13 @@ fetchRelease api (owner, repo) version token = do
 githubApi :: IO String
 githubApi = envOr "LAWSPEC_PUBLISH_GITHUB_API" "https://api.github.com"
 
--- | The local assets: the release tar and manifest.json.
-localAssets :: String -> Bundle -> IO (Either String [LocalAsset])
-localAssets version bundle = case bundleTar bundle of
-  Nothing -> pure (Left ("BUNDLE_HAS_NO_RELEASE_TAR: this bundle has no lawspec-" ++ version ++ "-release.tar to attach"))
-  Just tar -> do
-    let manifest = bundleRoot bundle </> "manifest.json"
-    forM' [("lawspec-" ++ version ++ "-release.tar", tar), ("manifest.json", manifest)]
-  where
-    forM' pairs = Right <$> forM pairs (\(name, path) -> LocalAsset name path <$> getFileSize path <*> sha256File path)
+-- | The assets of a verified bundle: one per file, under the manifest's
+-- asset names, and manifest.json.
+bundleAssets :: Bundle -> IO [LocalAsset]
+bundleAssets bundle = do
+  let manifest = bundleRoot bundle </> "manifest.json"
+  first <- LocalAsset "manifest.json" manifest <$> getFileSize manifest <*> sha256File manifest
+  pure (first : [LocalAsset (entryAsset e) (bundleRoot bundle </> entryPath e) (entrySize e) (entrySha256 e) | e <- manifestFiles (bundleManifest bundle)])
 
 githubChannel :: String -> String -> Maybe Bundle -> String -> Channel
 githubChannel version originUrl bundle changelog =
@@ -206,11 +208,10 @@ githubChannel version originUrl bundle changelog =
         api <- githubApi
         token <- loadToken
         existing <- fetchRelease api repo version token
-        locals <- localAssets version b
-        pure $ case (existing, locals) of
-          (Left e, _) -> Refused "GITHUB_API_ERROR" e
-          (_, Left e) -> Refused "BUNDLE_HAS_NO_RELEASE_TAR" e
-          (Right release, Right assets) -> case decideAssets release assets of
+        assets <- bundleAssets b
+        pure $ case existing of
+          Left e -> Refused "GITHUB_API_ERROR" e
+          Right release -> case decideAssets release assets of
             PlanDone -> AlreadyPublished ("release v" ++ version ++ " exists, assets match")
             PlanMismatch ms -> Refused "GITHUB_ASSET_MISMATCH" (unwords ms)
             PlanCreate _ -> needsToken token ("create release v" ++ version ++ " with " ++ show (length assets) ++ " assets")
@@ -227,11 +228,10 @@ githubChannel version originUrl bundle changelog =
           Left e -> pure (Left ("GITHUB_TOKEN_MISSING", e))
           Right token -> do
             existing <- fetchRelease api repo version (Right token)
-            locals <- localAssets version b
-            case (existing, locals) of
-              (Left e, _) -> pure (Left ("GITHUB_API_ERROR", e))
-              (_, Left e) -> pure (Left ("BUNDLE_HAS_NO_RELEASE_TAR", e))
-              (Right release, Right assets) -> do
+            assets <- bundleAssets b
+            case existing of
+              Left e -> pure (Left ("GITHUB_API_ERROR", e))
+              Right release -> do
                 made <- case release of
                   Just r -> pure (Right r)
                   Nothing -> createRelease api owner name token
@@ -274,11 +274,12 @@ withPayload bytes action = withScratch "lawspec-payload" $ \dir -> do
   B.writeFile file bytes
   action file
 
--- | Download the release's tar and manifest.json into @scratch@, unpack the
--- tar into a fresh empty directory, and check that the manifest asset is the
--- tar's manifest. The result is not yet verified.
-githubBundle :: String -> String -> FilePath -> IO (Either String (FilePath, FilePath))
-githubBundle version originUrl scratch = case parseRepo originUrl of
+-- | Download the release's manifest.json and then each file it lists into a
+-- fresh empty directory, and return that directory. Every file is checked
+-- against the manifest (and the release's own size and digest) as it
+-- arrives; the result is not yet verified against the committed records.
+githubBundle :: String -> String -> String -> FilePath -> IO (Either String FilePath)
+githubBundle version commit originUrl scratch = case parseRepo originUrl of
   Nothing -> pure (Left ("cannot read owner/repo from origin " ++ originUrl))
   Just repo -> do
     api <- githubApi
@@ -288,34 +289,67 @@ githubBundle version originUrl scratch = case parseRepo originUrl of
       Left e -> pure (Left e)
       Right Nothing -> pure (Left ("GitHub has no release v" ++ version))
       Right (Just release) -> do
-        let tarName = "lawspec-" ++ version ++ "-release.tar"
-            find n = listToMaybe [a | a <- releaseAssets release, assetName a == n]
-        case (find tarName, find "manifest.json") of
-          (Just tarAsset, Just manifestAsset) -> do
-            let tarFile = scratch </> tarName
-                manifestFile = scratch </> "manifest.json"
-                fetch a f = httpRequest "GET" (["Accept: application/octet-stream", "User-Agent: lawspec-dev"]) (authHeader token) (assetUrl a) Nothing (Just f)
-            t <- fetch tarAsset tarFile
-            m <- fetch manifestAsset manifestFile
-            case (t, m) of
-              (Right tr, Right mr)
-                | responseStatus tr == 200 && responseStatus mr == 200 -> do
-                    size <- getFileSize tarFile
-                    sha <- sha256File tarFile
-                    let digestOk = maybe True (== "sha256:" ++ sha) (assetDigest tarAsset)
-                    if size /= assetSize tarAsset || not digestOk
-                      then pure (Left ("the downloaded " ++ tarName ++ " does not match the release's size or digest"))
-                      else do
-                        let unpacked = scratch </> "bundle"
-                        extracted <- extractTarSafely tarFile unpacked
-                        case extracted of
-                          Left e -> pure (Left e)
-                          Right () -> do
-                            inner <- B.readFile (unpacked </> "manifest.json")
-                            outer <- B.readFile manifestFile
-                            pure $
-                              if inner == outer
-                                then Right (unpacked, tarFile)
-                                else Left "the release's manifest.json asset differs from the manifest inside the tar"
-              _ -> pure (Left "downloading the release assets failed")
-          _ -> pure (Left ("release v" ++ version ++ " has no " ++ tarName ++ " and manifest.json assets"))
+        let fetch asset file = do
+              response <- httpRequest "GET" ["Accept: application/octet-stream", "User-Agent: lawspec-dev"] (authHeader token) (assetUrl asset) Nothing (Just file)
+              pure $ case response of
+                Left e -> Left e
+                Right r
+                  | responseStatus r == 200 -> Right ()
+                  | otherwise -> Left ("downloading " ++ assetName asset ++ " returned " ++ show (responseStatus r))
+        fetchAssets fetch release version commit (scratch </> "bundle")
+
+-- | The download, given the function that fetches one asset to a file: the
+-- manifest first (its shape checked before anything else is written), then
+-- every listed file to its manifest path under the directory, which must be
+-- new or empty.
+fetchAssets :: (Asset -> FilePath -> IO (Either String ())) -> Release -> String -> String -> FilePath -> IO (Either String FilePath)
+fetchAssets fetch release version commit root = do
+  createDirectoryIfMissing True root
+  existing <- listDirectory root
+  unless (null existing) (ioError (userError (root ++ " is not empty")))
+  case find "manifest.json" of
+    Nothing -> pure (Left ("release v" ++ version ++ " has no manifest.json asset"))
+    Just manifestAsset -> do
+      got <- fetch manifestAsset (root </> "manifest.json")
+      case got of
+        Left e -> pure (Left e)
+        Right () -> do
+          bytes <- B.readFile (root </> "manifest.json")
+          checked <- checkDownloaded manifestAsset (root </> "manifest.json") Nothing
+          case (checked, parseManifest bytes) of
+            (Just why, _) -> pure (Left why)
+            (_, Left e) -> pure (Left ("manifest.json: " ++ e))
+            (_, Right manifest) -> case manifestShapeProblems version commit manifest of
+              problems@(_ : _) -> pure (Left ("the release's manifest.json is unusable: " ++ unwords problems))
+              [] -> files manifest (manifestFiles manifest)
+  where
+    find name = listToMaybe [a | a <- releaseAssets release, assetName a == name]
+    files _ [] = pure (Right root)
+    files manifest (e : rest) = case find (entryAsset e) of
+      Nothing -> pure (Left ("release v" ++ version ++ " has no asset " ++ entryAsset e ++ " (for " ++ entryPath e ++ ")"))
+      Just asset -> do
+        let target = root </> entryPath e
+        createDirectoryIfMissing True (takeDirectory target)
+        got <- fetch asset target
+        case got of
+          Left err -> pure (Left err)
+          Right () -> do
+            problem <- checkDownloaded asset target (Just e)
+            case problem of
+              Just why -> pure (Left why)
+              Nothing -> files manifest rest
+
+-- | Why a downloaded file is not the one expected: the size and SHA-256 the
+-- manifest records for it, and the release's own size and digest for the
+-- asset.
+checkDownloaded :: Asset -> FilePath -> Maybe Entry -> IO (Maybe String)
+checkDownloaded asset file entry = do
+  size <- getFileSize file
+  sha <- sha256File file
+  pure $ case () of
+    _
+      | size /= assetSize asset -> Just (assetName asset ++ " has " ++ show size ++ " bytes, the release says " ++ show (assetSize asset))
+      | Just d <- assetDigest asset, d /= "sha256:" ++ sha -> Just (assetName asset ++ " does not match the release's digest " ++ d)
+      | Just e <- entry, size /= entrySize e -> Just (assetName asset ++ " has " ++ show size ++ " bytes, manifest.json says " ++ show (entrySize e))
+      | Just e <- entry, sha /= entrySha256 e -> Just (assetName asset ++ " has SHA-256 " ++ sha ++ ", manifest.json says " ++ entrySha256 e)
+      | otherwise -> Nothing

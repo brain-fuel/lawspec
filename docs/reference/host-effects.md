@@ -122,8 +122,9 @@ sends its package version.
 
 A host may also add `"resources"`, the absolute directory of the package
 resources it ships: an npm package's directory, whose `learn/`,
-`core.wasm`, `core.wasm.gz` and `core_jsffi.js` `lawspec learn` serves
-(read-only; the core grants itself read on exactly those). The Node host
+`core.wasm.gz` and `core_jsffi.js` `lawspec learn` serves, and `core.wasm`,
+which it only compares the archive with when the file is there (read-only; the
+core grants itself read on exactly those). The Node host
 sends `LAWSPEC_RESOURCES`, or else its own package; the Go host (`lawspec.WithResources`, which its CLI sets from
 `LAWSPEC_RESOURCES`) and `lawspec-native` (from `LAWSPEC_RESOURCES`) ship
 no resources of their own and send it only when it is set. Without it,

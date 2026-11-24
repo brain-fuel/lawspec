@@ -1,6 +1,7 @@
 -- | The Go channel: the module tag @hosts/go/v<version>@ must name the same
--- commit as @v<version>@. The annotated tag is created and pushed (only that
--- tag), then the Go module proxy is polled until it serves the version.
+-- commit as @v<version>@. @ax publish --go@ (with @[go] tag_prefix@) creates
+-- and pushes only that annotated tag from a worktree of the tag and waits for
+-- the module proxy and pkg.go.dev to serve the version.
 module Publish.Go
   ( remoteTagCommit,
     decideGoTag,
@@ -8,11 +9,10 @@ module Publish.Go
   )
 where
 
-import Control.Concurrent (threadDelay)
-import Data.Char (isSpace)
+import Publish.Ax
 import Publish.Exec
+import Publish.Maven (worktreeBase)
 import Publish.Types
-import Text.Read (readMaybe)
 
 -- | The commit a remote ref names, from @git ls-remote@ output for the ref
 -- and its peeled form: the peeled line wins.
@@ -43,8 +43,8 @@ proxyHas url = do
   pure (either (const False) ((== 200) . responseStatus) response)
 
 -- | @repository@ is this checkout; @commit@ is v<version>'s commit.
-goChannel :: FilePath -> String -> String -> Channel
-goChannel repository version commit = Channel Go decide publish
+goChannel :: FilePath -> String -> String -> AxSetup -> Channel
+goChannel repository version commit setup = Channel Go decide publish
   where
     ref = "refs/tags/hosts/go/v" ++ version
     remote = do
@@ -61,33 +61,8 @@ goChannel repository version commit = Channel Go decide publish
             AlreadyPublished note -> AlreadyPublished (note ++ if cached then "; the module proxy serves it" else "; the module proxy does not serve it yet")
             other -> other
     publish = do
-      local <- runChecked (Just repository) "git" ["rev-parse", "-q", "--verify", ref ++ "^{commit}"]
-      case local of
-        Right existing | trim existing /= commit -> pure (Left ("GO_TAG_MISMATCH", "the local tag hosts/go/v" ++ version ++ " names " ++ trim existing))
-        Right _ -> push
-        Left _ -> do
-          created <- runChecked (Just repository) "git" ["tag", "-a", "hosts/go/v" ++ version, "-m", "LawSpec Go host " ++ version, commit]
-          case created of
-            Left e -> pure (Left ("GO_TAG_FAILED", e))
-            Right _ -> push
-    push = do
-      pushed <- runChecked (Just repository) "git" ["push", "origin", ref]
-      case pushed of
-        Left e -> pure (Left ("GO_PUSH_FAILED", e))
-        Right _ -> do
-          base <- proxyBase
-          seconds <- (\s -> maybe 600 id (readMaybe s)) <$> envOr "LAWSPEC_PUBLISH_GO_POLL_SECONDS" "600"
-          ok <- poll (proxyUrl base version) (seconds :: Int)
-          pure $
-            if ok
-              then Right ("pushed hosts/go/v" ++ version ++ "; the module proxy serves it")
-              else Left ("GO_PROXY_TIMEOUT", "pushed hosts/go/v" ++ version ++ " but the module proxy does not serve it yet; rerun to wait again")
-    poll url remaining = do
-      ok <- proxyHas url
-      if ok
-        then pure True
-        else
-          if remaining <= 0
-            then pure False
-            else threadDelay 15000000 >> poll url (remaining - 15)
-    trim = reverse . dropWhile isSpace . reverse . dropWhile isSpace
+      base <- worktreeBase repository
+      tree <- tagWorktree repository base version
+      case tree of
+        Left e -> pure (Left e)
+        Right worktree -> axPublish setup worktree "--go" [] [] []

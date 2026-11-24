@@ -386,8 +386,9 @@ versionedFiles =
   -- canon fails its check once this version reaches an open decision's or an
   -- exemption's revisit version.
   , ("canon.yaml", lineValue "version: ")
-  -- Maven Central publication through assayxport (ax publish).
-  , ("assayxport.toml", wrapped "version = \"" "\"")
+  -- Publication through assayxport (ax publish): the version, and every
+  -- file name that carries it (the package and wheel lists).
+  , ("assayxport.toml", replace)
   -- The JVM packages: snapshot versions until a release names its own
   -- (-Drevision, -Pversion). ref:DEC-maven-central-coordinates
   , ("hosts/jvm/pom.xml", wrapped "    <revision>" "-SNAPSHOT</revision>")

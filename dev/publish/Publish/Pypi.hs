@@ -1,5 +1,6 @@
 -- | The PyPI channel: the wheels and the sdist in the bundle, compared with
--- the files PyPI lists for the release by SHA-256, uploaded with twine.
+-- the files PyPI lists for the release by SHA-256, uploaded by
+-- @ax publish --pypi@ from a worktree of the tag.
 module Publish.Pypi
   ( FileState (..),
     parseRemoteFiles,
@@ -14,12 +15,11 @@ import qualified Data.Aeson.Types as A
 import qualified Data.ByteString as B
 import Data.List (isPrefixOf)
 import qualified Data.Map.Strict as M
+import Publish.Ax
 import Publish.Bundle
+import Publish.Maven (worktreeBase)
 import Publish.Exec
 import Publish.Types
-import System.Directory (doesFileExist, getHomeDirectory)
-import System.Environment (lookupEnv)
-import System.Exit (ExitCode (..))
 import System.FilePath (takeFileName, (</>))
 
 data FileState = NotUploaded | Identical | Changed String
@@ -59,11 +59,8 @@ decidePypi states
 pypiBase :: IO String
 pypiBase = envOr "LAWSPEC_PUBLISH_PYPI_URL" "https://pypi.org"
 
-uploadUrl :: IO String
-uploadUrl = envOr "LAWSPEC_PUBLISH_PYPI_UPLOAD_URL" "https://upload.pypi.org/legacy/"
-
-pypiChannel :: String -> Maybe Bundle -> Channel
-pypiChannel version bundle = Channel Pypi decide publish
+pypiChannel :: FilePath -> String -> AxSetup -> Maybe Bundle -> Channel
+pypiChannel repository version setup bundle = Channel Pypi decide publish
   where
     files b = [(takeFileName p, p, actualSha256 a) | (p, a) <- M.toList (bundleActuals b), "pypi/" `isPrefixOf` p]
     states b = do
@@ -83,42 +80,17 @@ pypiChannel version bundle = Channel Pypi decide publish
         | null (files b) -> pure (Refused "BUNDLE_HAS_NO_PYPI_FILES" "this bundle has no pypi/ files")
         | otherwise -> do
             s <- states b
-            case s of
-              Left e -> pure (Refused "PYPI_ERROR" e)
-              Right ss -> case decidePypi ss of
-                NeedsPublish note -> do
-                  problem <- uploadProblem
-                  pure (maybe (NeedsPublish note) (\(c, r) -> Refused c r) problem)
-                other -> pure other
-    -- twine and credentials, which only an upload needs.
-    uploadProblem = do
-      (code, _, _) <- run Nothing "python3" ["-m", "twine", "--version"]
-      token <- lookupEnv "PYPI_API_TOKEN"
-      home <- getHomeDirectory
-      rc <- doesFileExist (home </> ".pypirc")
-      pure $
-        if code /= ExitSuccess
-          then Just ("TWINE_MISSING", "twine is not installed: pip install twine")
-          else
-            if maybe True null token && not rc
-              then Just ("PYPI_CREDENTIALS_MISSING", "set PYPI_API_TOKEN or write ~/.pypirc")
-              else Nothing
+            pure $ case s of
+              Left e -> Refused "PYPI_ERROR" e
+              Right ss -> decidePypi ss
     publish = case bundle of
       Nothing -> pure (Left ("NO_BUNDLE", "no bundle with the PyPI files"))
       Just b -> do
-        s <- states b
-        problem <- uploadProblem
-        case (s, problem) of
-          (Left e, _) -> pure (Left ("PYPI_ERROR", e))
-          (_, Just p) -> pure (Left p)
-          (Right ss, Nothing) -> do
-            let todo = [bundleRoot b </> p | (n, NotUploaded) <- ss, (n', p, _) <- files b, n == n']
-            url <- uploadUrl
-            token <- lookupEnv "PYPI_API_TOKEN"
-            let credentials = case token of
-                  Just t | not (null t) -> [("TWINE_USERNAME", "__token__"), ("TWINE_PASSWORD", t)]
-                  _ -> []
-            code <- runInherited Nothing credentials "python3" (["-m", "twine", "upload", "--non-interactive", "--repository-url", url] ++ todo)
-            pure $ case code of
-              ExitSuccess -> Right ("uploaded " ++ show (length todo) ++ " file(s)")
-              ExitFailure n -> Left ("TWINE_FAILED", "twine upload exited " ++ show n ++ "; rerun to continue")
+        base <- worktreeBase repository
+        tree <- tagWorktree repository base version
+        case tree of
+          Left e -> pure (Left e)
+          Right worktree -> do
+            let paths = [p | (_, p, _) <- files b]
+            mapM_ (\p -> placeFile (bundleRoot b </> p) (worktree </> pypiEntry version p)) paths
+            axPublish setup worktree "--pypi" [] (map (pypiEntry version) paths) []

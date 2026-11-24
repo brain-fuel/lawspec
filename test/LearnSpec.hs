@@ -252,6 +252,15 @@ spec = describe "the application port of lawspec learn" $ do
     answers served' `shouldBe` [(1, notFound), (2, (200, [("Content-Type", "application/gzip"), ("Cache-Control", "no-cache")], ""))]
     stderr' served'
       `shouldBe` "lawspec: Learn's compiler archive /pkg/core.wasm.gz is missing or older than core.wasm. In a compiler checkout run node tools/learn-build.mjs.\nlawspec: the listener closed\n"
+  it "serves the gzipped compiler of a package that ships no core.wasm" $ do
+    let archiveOnly = package {worldFiles = M.delete "/pkg/core.wasm" (worldFiles package)}
+        (outcome, served') = learn [] (Just "/pkg") [request 1 "HEAD" "/core.wasm.gz"] archiveOnly
+    (outcome, stderr' served') `shouldBe` (Completed 1, "lawspec: the listener closed\n")
+    answers served' `shouldBe` [(1, (200, [("Content-Type", "application/gzip"), ("Cache-Control", "no-cache")], ""))]
+    let alone = archiveOnly {worldFiles = M.delete "/pkg/core.wasm.gz" (worldFiles archiveOnly)}
+        (failed, world) = learn [] (Just "/pkg") [] alone
+    failed `shouldBe` Completed 1
+    stderr' world `shouldContain` "compiler archive /pkg/core.wasm.gz is missing"
   it "reads only the package's resources and listens on loopback alone" $ do
     let (_, world) = learn ["--port", "0"] (Just "/pkg") [request 1 "GET" "/%2e%2e%2fpackage.json"] package
         touched = [path | SomeEffect effect <- worldTrace world, Just path <- [pathOf effect]]

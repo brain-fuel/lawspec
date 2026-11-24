@@ -58,6 +58,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `lawspec learn` serves `core.wasm.gz` without a `core.wasm` beside it (it
+  only compares the two when both are there), and the pip wheels leave
+  `core.wasm` out: the largest wheel drops from 98.6 to 82.2 MiB, under PyPI's
+  100 MiB limit.
+- The GitHub release carries one asset per bundle file plus `manifest.json`
+  (names in the manifest's new `asset` field) instead of a 1.7 GB tar, which
+  GitHub's 2 GiB asset limit made fragile. `make release-bundle` no longer
+  writes the tar.
+- `lawspec-dev publish` publishes the npm, Maven, PyPI and Go channels through
+  `ax publish --npm|--mvn|--pypi|--go` (ax v0.27.0 or newer) in a worktree of
+  the tag, and `assayxport.toml` is schema 2 and lists every channel. The
+  direct `npm publish` loop and the twine upload are gone.
 
 - The core chooses which Canon runs, the same way for every host. A host
   reports what it found (the `LAWSPEC_CANON` bundle, a native

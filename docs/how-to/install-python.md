@@ -93,8 +93,9 @@ python3 -I tools/package-wheel.py --sdist --version 0.36.3 --out .artifacts/pip
 `--platform` is one of `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`,
 `windows-x64` and `windows-arm64`. The script checks that the binary is an
 executable for that platform. `--resources` names the built `npm/` directory;
-the wheel takes `learn/`, `core.wasm`, `core.wasm.gz` and `core_jsffi.js` from it,
-as the Maven resources jar does. `--canon` is optional. `--macos-min MAJOR.MINOR`
+the wheel takes `learn/`, `core.wasm.gz` and `core_jsffi.js` from it: what
+`lawspec learn` serves. It leaves out `core.wasm` (17 MB, never served, and
+PyPI caps a file at 100 MiB); `lawspec learn` serves the archive without it. `--canon` is optional. `--macos-min MAJOR.MINOR`
 overrides the macOS minimum read from the binaries.
 
 The output is deterministic: the entries are sorted, their timestamps are

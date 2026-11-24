@@ -11,16 +11,20 @@
 #     maven/central-staging.tar      the unsigned staging repository
 #     pypi/*.whl, pypi/lawspec-<v>.tar.gz
 #     go/lawspec-windows-{x64,arm64}.exe
-#     manifest.json                  {version, commit, files: [{path, sha256, size, channel}]}
-#   .artifacts/<v>/lawspec-<v>-release.tar   all of the above in one archive
+#     manifest.json                  {version, commit, files: [{path, sha256,
+#                                    size, channel, asset}]}
 #
-# `lawspec-dev publish` downloads the tar from the GitHub release or reads the
-# directory, verifies every file against manifest.json and against the
-# records committed at the tag, and publishes from it.
+# The GitHub release carries each file as its own asset, named by the
+# manifest's `asset` (the path with its slashes turned into dots, so
+# npm/a.tgz is npm.a.tgz), plus manifest.json: GitHub caps an asset at 2 GiB,
+# and the bundle is more than that as one archive. `lawspec-dev publish`
+# downloads manifest.json and then each asset, or reads the directory, verifies
+# every file against manifest.json and against the records committed at the
+# tag, and publishes from it.
 #
 # Usage: tools/release-bundle.sh [--out <directory>]
 #   --out  where the release directory goes; .artifacts/<version>/release by
-#          default (the tar is written next to it)
+#          default
 #
 # Inputs, under the repository root:
 #   .artifacts/native-build/<p>/{lawspec-native,canon/}   p: darwin-arm64,
@@ -33,7 +37,7 @@
 # Tools: python3, mvn, gradle (.tools/gradle-9.3.0/bin/gradle or on PATH), go.
 #
 # The output is deterministic where its inputs are: the wheels, the sdist and
-# the Go hosts are reproducible, the archives and the manifest are written
+# the Go hosts are reproducible, the Maven archive and the manifest are written
 # with sorted entries, fixed owners and the commit time.
 # ref:DEC-release-bundle
 set -euo pipefail
@@ -49,7 +53,6 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$out" in /*) ;; *) out="$root/$out" ;; esac
-tarball="$(dirname "$out")/lawspec-$version-release.tar"
 
 fail()
 {
@@ -93,7 +96,7 @@ commit="$(git rev-parse HEAD)"
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct HEAD)}"
 export SOURCE_DATE_EPOCH
 
-rm -rf "$out" "$tarball"
+rm -rf "$out"
 mkdir -p "$out/npm" "$out/maven" "$out/pypi" "$out/go"
 
 echo "release-bundle: npm packages"
@@ -150,12 +153,12 @@ mvn -f hosts/jvm -Prelease,all-platforms "-Drevision=$version" -DskipTests \
     publishAllPublicationsToCentralStagingRepository
 )
 
-# The archives and the manifest, by one stdlib-only script: sorted entries,
-# owner 0, the commit time, so equal inputs give equal bytes.
-python3 -I - "$root" "$out" "$tarball" "$version" "$commit" "$SOURCE_DATE_EPOCH" <<'PYTHON'
+# The Maven archive and the manifest, by one stdlib-only script: sorted
+# entries, owner 0, the commit time, so equal inputs give equal bytes.
+python3 -I - "$root" "$out" "$version" "$commit" "$SOURCE_DATE_EPOCH" <<'PYTHON'
 import hashlib, json, os, sys, tarfile
 
-root, out, tarball, version, commit, epoch = sys.argv[1:7]
+root, out, version, commit, epoch = sys.argv[1:6]
 epoch = int(epoch)
 staging = os.path.join(root, "hosts/jvm/target/central-staging")
 
@@ -200,16 +203,14 @@ for directory, subdirectories, files in os.walk(out):
                 "sha256": digest.hexdigest(),
                 "size": os.path.getsize(path),
                 "channel": CHANNELS[relative.split("/")[0]],
+                # The release asset's name: flat, from the path.
+                "asset": relative.replace("/", "."),
             }
         )
 entries.sort(key=lambda entry: entry["path"])
 with open(os.path.join(out, "manifest.json"), "w") as handle:
     json.dump({"version": version, "commit": commit, "files": entries}, handle, indent=2)
     handle.write("\n")
-
-with tarfile.open(tarball, "w", format=tarfile.PAX_FORMAT) as archive:
-    add_tree(archive, out, "")
 PYTHON
 
 echo "release-bundle: $out"
-echo "release-bundle: $tarball"
