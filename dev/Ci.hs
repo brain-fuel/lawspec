@@ -732,7 +732,7 @@ stepInputs name = case name of
             "component/native-packages.json"
           ]
           []
-          [["python3", "--version"]]
+          [["node", "--version"]]
       )
   -- The native and WebAssembly builds of the application, the hosts (the Go
   -- host's module and its pinned dependencies are under hosts/go), and the

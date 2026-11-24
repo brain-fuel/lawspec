@@ -22,7 +22,7 @@ packages = ["@goforgedev/canon-darwin-arm64=.artifacts/publish/0.36.4/npm/goforg
 
 [pypi]
 project = "lawspec"
-files = [".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-macosx_26_0_arm64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-macosx_26_0_x86_64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-manylinux_2_17_x86_64.musllinux_1_1_x86_64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-win_amd64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-win_arm64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4.tar.gz"]
+files = [".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-macosx_13_0_arm64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-macosx_13_0_x86_64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-manylinux_2_17_x86_64.musllinux_1_1_x86_64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-win_amd64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-win_arm64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4.tar.gz"]
 
 [go]
 module = "goforge.dev/lawspec"
