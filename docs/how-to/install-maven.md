@@ -5,8 +5,9 @@ title: Install from Maven
 ---
 # Install from Maven
 
-> Platform jars are published for darwin-arm64, darwin-x64, linux-arm64 and
-> linux-x64. To build the snapshot from a checkout, see
+> Platform jars are published for darwin-arm64, darwin-x64, linux-arm64,
+> linux-x64, windows-x64 and windows-arm64. Anywhere else the launcher builds
+> the Go host locally ([below](#other-platforms-a-local-go-build)). To build the snapshot from a checkout, see
 > [Build and install from a checkout](#build-and-install-from-a-checkout).
 
 On the JVM, LawSpec is the natively compiled `lawspec`, one jar per platform,
@@ -19,15 +20,45 @@ package's and the Go host's. ref:DEC-jvm-native-host
 | Coordinates | What it is |
 | --- | --- |
 | `dev.goforge:lawspec` | The launcher (`java -jar`) and the compiler API. |
-| `dev.goforge:lawspec-darwin-arm64`, `-darwin-x64`, `-linux-arm64`, `-linux-x64` | The binary for one platform. |
+| `dev.goforge:lawspec-darwin-arm64`, `-darwin-x64`, `-linux-arm64`, `-linux-x64` | The native binary for one platform, with its Canon bundle. |
+| `dev.goforge:lawspec-windows-x64`, `-windows-arm64` | `lawspec.exe`, the Go host, for Windows. No native Canon bundle. |
 | `dev.goforge:lawspec-resources` | The Learn site, for `lawspec learn` only. |
 | `dev.goforge:lawspec-maven-plugin` | The Maven plugin. |
 | `dev.goforge:lawspec-gradle-plugin` | The Gradle plugin `dev.goforge.lawspec` ([Install the Gradle plugin](install-gradle.md)). |
 
-Platforms: macOS and Linux on ARM64 and x86-64. The Linux binaries are
-statically linked, so they run on glibc and musl distributions alike. Java 17
+Platforms: macOS, Linux and Windows on ARM64 and x86-64. The Linux binaries
+are statically linked, so they run on glibc and musl distributions alike.
+Java 17
 or later runs the launcher and the plugin; your project's targets need their
 own toolchains (`lawspec doctor` lists them).
+
+## Windows
+
+The Windows jars carry `lawspec.exe`, the Go host, cross-built from macOS by
+`tools/build-go-host.sh`; it is not the Haskell binary the other platforms
+run. The launcher checks its SHA-256 against its manifest as it does on
+other platforms and unpacks it under `%LOCALAPPDATA%\lawspec\jvm` (paths
+are kept short for Windows' 260-character limit); `LAWSPEC_JVM_CACHE`
+overrides the directory. The jars have no native Canon bundle, so `lawspec
+project` uses the Node-hosted Canon: install Node 22 or later, or use WSL
+(`lawspec doctor` says which it found).
+
+The Windows jars are cross-built and unit-checked; they are not yet verified
+on Windows hardware.
+
+## Other platforms: a local Go build
+
+On a platform with no jar (FreeBSD, Linux on riscv64 or ppc64le, and so on),
+the launcher and both build plugins build the Go host from source. They read
+the Go toolchain pin the launcher jar carries (`tools/go-toolchain.json`:
+`{"version": "go1.x.y", "files": {"<goos>-<goarch>": {"url": ..., "sha256":
+...}}}`) and use the `go` on your `PATH` if it is at least that version.
+Otherwise they download the pinned archive for the platform, verify its
+SHA-256, and unpack it into the cache (this needs `tar`). Then they run
+`go install -trimpath goforge.dev/lawspec/cmd/lawspec@v<version>` into the
+cache, once per LawSpec version, and say once on standard error that they did.
+`GOFLAGS`, `GOPROXY` and the rest of the environment apply to the build. A
+`-SNAPSHOT` launcher has no published module to build and refuses.
 
 ## Use the Maven plugin
 
@@ -156,7 +187,7 @@ Wasmtime components, which Wasmtime cross-compiles; that route does not apply
 to a GHC executable.) A Maven build makes the jar of each platform whose
 binary is staged in `.artifacts/jvm/natives/`, and fails with the
 instruction below for one that is not: by default the build machine's own
-platform, all four with `-Pall-platforms`.
+platform, all six with `-Pall-platforms`.
 
 `tools/build-native.sh` builds all four on one Apple Silicon Mac: the Linux
 binaries fully static (musl) in podman containers, `darwin-x64` under Rosetta;
@@ -167,14 +198,19 @@ for p in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
   hosts/jvm/stage-native.sh --platform $p \
     --binary .artifacts/native-build/$p/lawspec-native --canon .artifacts/native-build/$p/canon
 done
+for p in windows-x64 windows-arm64; do
+  tools/build-go-host.sh --platform $p
+  hosts/jvm/stage-native.sh --platform $p   # .artifacts/go-host/$p/lawspec.exe
+done
 hosts/jvm/stage-native.sh --check-all
 ```
 
 `tools/build-native.sh --platform <platform> --canon` builds the Canon bundle
 (`tools/build-canon.sh`) in the same environment. `stage-native.sh` checks
 each executable's format with `file` and records its SHA-256 and size in the
-launcher's manifest; `--check-all` confirms all four are staged, each with
-its Canon bundle.
+launcher's manifest; `--check-all` confirms all six are staged, the four Unix
+platforms each with its Canon bundle. The Windows format check expects
+`PE32+ executable` for x86-64 or Aarch64.
 
 ## Publish a release (owner)
 

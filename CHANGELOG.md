@@ -6,6 +6,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Maven and Gradle: Windows platform jars `dev.goforge:lawspec-windows-x64` and
+  `lawspec-windows-arm64`, carrying `lawspec.exe`, the Go host, and no native
+  Canon bundle. The launcher accepts Windows, unpacks into
+  `%LOCALAPPDATA%\lawspec\jvm` and sets no POSIX permissions there.
+  `stage-native.sh` stages six platforms, checks the PE format and records a
+  platform without Canon in `natives.properties`. Cross-built and unit-checked;
+  not yet verified on Windows hardware.
+- On a platform with no jar, the launcher and both build plugins build the Go
+  host locally instead of failing: the `go` on the `PATH` if it meets the pin
+  in `tools/go-toolchain.json`, else the pinned archive, verified by SHA-256.
+  The result is cached per LawSpec version.
+
 ## [0.36.4] - 2026-11-24
 
 ### Fixed
