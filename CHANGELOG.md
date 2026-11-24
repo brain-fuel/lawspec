@@ -39,7 +39,25 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   host locally instead of failing: the `go` on the `PATH` if it meets the pin
   in `tools/go-toolchain.json`, else the pinned archive, verified by SHA-256.
   The result is cached per LawSpec version.
+- `make release-bundle` (`tools/release-bundle.sh`) assembles everything a
+  release publishes into `.artifacts/<version>/release/`: the ten npm
+  packages, the Maven staging repository (six platform jars and the Gradle
+  plugin), the six wheels and the sdist, the Windows Go hosts, and a
+  `manifest.json` of SHA-256 digests, with the same files in one
+  `lawspec-<version>-release.tar`.
+- `make publish` (`lawspec-dev publish [--version vX.Y.Z] [--targets
+  github,npm,maven,pypi,go] [--check]`) publishes a release tag to every
+  channel from the bundle: the GitHub release's, the worktree of the tag's, or
+  one rebuilt from the tag. The bundle is verified against its manifest and
+  the records committed at the tag before use. Each channel checks first and
+  is idempotent: it skips what is published and identical, and fails with a
+  code (`NPM_VERSION_MISMATCH`, ...) on anything published but different.
+  `--check` reports what would be done and publishes nothing. GitHub releases
+  go through the REST API, never the `gh` CLI. See
+  [Release LawSpec](docs/how-to/release.md).
+
 ### Changed
+
 
 - The core chooses which Canon runs, the same way for every host. A host
   reports what it found (the `LAWSPEC_CANON` bundle, a native

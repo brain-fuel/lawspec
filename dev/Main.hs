@@ -23,6 +23,8 @@
 --                                   the email format's vectors; see dev/EmailVectors.hs
 --   lawspec-dev bench <name> [...]  benchmarks of generated code; see dev/Bench.hs
 --   lawspec-dev tax <verb> [...]    Rice's Tax over the repository; see dev/Canon.hs
+--   lawspec-dev publish [--version v] [--targets ...] [--check]
+--                                   publish a release tag to every channel; see dev/publish/Publish.hs
 module Main (main) where
 
 import BeamVectors (writeVectors)
@@ -47,6 +49,7 @@ import Docs (docsCommand)
 import EmailVectors (emailVectorsCommand)
 import Generate (bumpCommand, generateCommand, versionCommand)
 import qualified LawSpec.Archive.Deflate as Deflate
+import Publish (publishCommand)
 import System.Directory (copyFile, createDirectory, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, doesPathExist, getTemporaryDirectory, listDirectory, makeAbsolute, pathIsSymbolicLink, removePathForcibly, renameDirectory)
 import System.Environment (getArgs)
 import System.Exit (die)
@@ -79,7 +82,8 @@ main =
     "bench" : options -> benchCommand options
     "email-vectors" : options -> emailVectorsCommand options
     "tax" : options -> taxCommand options
-    _ -> die "usage: lawspec-dev boundaries | integrity [--record] | dependencies --check | native-check | native-acceptance --package <receipt.json> --out <new-directory> | ci [options] | clean --artifacts [--keep-cache] | generate [--check|--list] | capability-receipts [--check] | version [--check] | bump <x.y.z> | docs --out <dir> | docs --check | canon [arguments] | beam-vectors <file> | email-vectors [--check] <Address.pm> [corpus...] | bench <name> [--scale N] [--generate] [target...] | tax assess|pay [port]|audit"
+    "publish" : options -> publishCommand options
+    _ -> die "usage: lawspec-dev boundaries | integrity [--record] | dependencies --check | native-check | native-acceptance --package <receipt.json> --out <new-directory> | ci [options] | clean --artifacts [--keep-cache] | generate [--check|--list] | capability-receipts [--check] | version [--check] | bump <x.y.z> | docs --out <dir> | docs --check | canon [arguments] | beam-vectors <file> | email-vectors [--check] <Address.pm> [corpus...] | bench <name> [--scale N] [--generate] [target...] | tax assess|pay [port]|audit | publish [--version vX.Y.Z] [--targets github,npm,maven,pypi,go] [--check]"
 
 -- | Exercise the actual pinned distribution on the current host, uncached.
 -- Keep assembly controls, a fresh npm archive and both runtime modes together.
