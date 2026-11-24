@@ -5,7 +5,7 @@ backend-path = ["."]
 
 [project]
 name = "lawspec"
-version = "0.36.3"
+version = "0.36.4"
 description = "Portable executable laws"
 readme = "README.md"
 requires-python = ">=3.9"
