@@ -646,6 +646,9 @@ coreSteps sdkTests =
   [ step ("parity-" ++ part) ["node", "tools/parity.mjs", "--part=" ++ part] | part <- parityParts ] ++
   [
     step "package-smoke" ["node", "tools/package-smoke.mjs"],
+    -- The pip package: its launcher, wheel writer and sdist build backend,
+    -- tested with the standard library alone (docs/how-to/install-python.md).
+    step "python-package" ["python3", "-B", "-I", "-m", "unittest", "discover", "-s", "hosts/python/tests", "-t", "hosts/python"],
     step "component-native-acceptance" ["stack", "--no-terminal", "exec", "lawspec-dev", "--", "native-check"],
     -- The host-effect ABI: the core's conformance suite over each host, then
     -- ported commands byte for byte across hosts (ref:DEC-host-effect-abi).
@@ -795,6 +798,15 @@ stepInputs name = case name of
             ]
               ++ [["sh", "-c", "if [ -x .tools/gradle-9.3.0/bin/gradle ]; then .tools/gradle-9.3.0/bin/gradle --version; else gradle --version; fi"] | name == "hosts-jvm-gradle"]
           )
+      )
+  -- The pip package's sources, wheel writer, toolchain pin and the license
+  -- its wheels carry; the tests need only Python.
+  "python-package" ->
+    Just
+      ( inputs
+          ["hosts/python/", "tools/package-wheel.py", "tools/go-toolchain.json", "LICENSE"]
+          []
+          [["python3", "--version"]]
       )
   -- The package is what npm packs from npm/, and the smoke test drives it
   -- with Node, npm, and Go and Cargo for the host-module and Rust checks.

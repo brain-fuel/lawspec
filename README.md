@@ -53,6 +53,9 @@ npm install --global lawspec@0.36.4
 lawspec learn
 ```
 
+The `lawspec` command is also on PyPI (`pip install lawspec`; see
+[Install from PyPI](docs/how-to/install-python.md)).
+
 Open the printed loopback URL, or use [Learn on GoForge](https://goforge.dev/lawspec/learn/).
 Six lessons pair worked examples with practice in F#, TypeScript or JavaScript.
 The course is a teaching preview; later lessons and capstones remain deferred.
