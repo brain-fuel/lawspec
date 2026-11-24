@@ -16,7 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path"
+	goruntime "runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -60,6 +60,11 @@ func kindOf(err error) string {
 	}
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
+		if isWindows(goruntime.GOOS) {
+			if kind := windowsKind(uintptr(errno)); kind != "" {
+				return kind
+			}
+		}
 		switch errno {
 		case syscall.ENOENT:
 			return kindNotFound
@@ -326,8 +331,9 @@ func absolute(file *string) (string, error) {
 	if file == nil {
 		return "", newError(kindInvalid, "path is not absolute: missing")
 	}
-	if !path.IsAbs(*file) {
+	normal, ok := normalPath(goruntime.GOOS, *file)
+	if !ok {
 		return "", newError(kindInvalid, "path is not absolute: %s", *file)
 	}
-	return path.Clean(*file), nil
+	return normal, nil
 }

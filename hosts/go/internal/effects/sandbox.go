@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -88,10 +89,10 @@ func realPath(file string) (string, error) {
 	var missing []string
 	current := file
 	for {
-		real, err := filepath.EvalSymlinks(current)
+		real, err := filepath.EvalSymlinks(NativePath(goruntime.GOOS, current))
 		if err == nil {
 			slices.Reverse(missing)
-			return path.Join(append([]string{real}, missing...)...), nil
+			return path.Join(append([]string{CorePath(goruntime.GOOS, real)}, missing...)...), nil
 		}
 		up := path.Dir(current)
 		if !(errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ENOTDIR)) || up == current {
@@ -122,13 +123,20 @@ var systemProtected = []string{"/", "/tmp", "/private/tmp", "/var/tmp", "/privat
 // the guard protects besides those the policy names.
 func ownProtected() []string {
 	var own []string
-	for _, file := range []string{os.Getenv("HOME"), os.Getenv("TMPDIR"), os.TempDir()} {
-		if path.IsAbs(file) {
-			own = append(own, file)
+	candidates := []string{os.Getenv("HOME"), os.Getenv("TMPDIR"), os.TempDir()}
+	if isWindows(goruntime.GOOS) {
+		// The profile, the temporary directories and the system directories.
+		for _, name := range []string{"USERPROFILE", "TEMP", "TMP", "SystemRoot", "ProgramFiles", "ProgramData"} {
+			candidates = append(candidates, os.Getenv(name))
 		}
 	}
-	if home, err := os.UserHomeDir(); err == nil && path.IsAbs(home) {
-		own = append(own, home)
+	for _, file := range candidates {
+		if isAbsolutePath(goruntime.GOOS, file) {
+			own = append(own, CorePath(goruntime.GOOS, file))
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil && isAbsolutePath(goruntime.GOOS, home) {
+		own = append(own, CorePath(goruntime.GOOS, home))
 	}
 	return own
 }
@@ -291,7 +299,7 @@ func guard(p *policy, r *request, resolve func(resolution, string) (string, erro
 func enforce(p *policy, r *request) error {
 	paths := touched(r)
 	for _, t := range paths {
-		if t.path == nil || !path.IsAbs(*t.path) {
+		if t.path == nil || !isAbsolutePath(goruntime.GOOS, *t.path) {
 			return nil
 		}
 	}

@@ -63,7 +63,13 @@ func Path(cache, version string) string {
 
 // Load returns this release's core: the cached copy when it matches the
 // recorded SHA-256, otherwise a fresh download, checked and then cached.
+//
+// An executable built with the embedcore tag carries its core, which is
+// verified against the same SHA-256 and used without the cache or network.
 func Load(ctx context.Context, source Source) ([]byte, error) {
+	if wasm, embedded, err := Embedded(); embedded {
+		return wasm, err
+	}
 	return load(ctx, source, Version, SHA256)
 }
 
@@ -164,4 +170,14 @@ func keep(file string, wasm []byte) error {
 func digest(bytes []byte) string {
 	sum := sha256.Sum256(bytes)
 	return hex.EncodeToString(sum[:])
+}
+
+// verifyEmbedded checks a core compiled into the executable against the
+// recorded SHA-256. A core that does not match is an error, never a reason to
+// download another.
+func verifyEmbedded(wasm []byte, expected string) ([]byte, bool, error) {
+	if actual := digest(wasm); actual != expected {
+		return nil, true, fmt.Errorf("the LawSpec core embedded in this executable has SHA-256 %s, but this build of LawSpec records %s; rebuild it with tools/build-go-host.sh", actual, expected)
+	}
+	return wasm, true, nil
 }

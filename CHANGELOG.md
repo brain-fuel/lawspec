@@ -6,6 +6,22 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The Go host builds for Windows (`windows/amd64` and `windows/arm64`):
+  Windows paths reach the core as POSIX paths with the drive first
+  (`/C:/Users/me`), programs are found with `PATHEXT` and batch files run
+  through `cmd.exe` with the quoting of `templates/npm/spawn.mjs`, linear
+  memory is reserved with `VirtualAlloc`, and consoles get virtual-terminal
+  output. It is cross-built and unit-checked, not yet verified on Windows
+  hardware. The `go-windows-cross` CI step vets and test-compiles it for both.
+- An `embedcore` build tag compiles the core into the Go host and checks it
+  against the pinned SHA-256 at start-up, so the executable needs no network.
+  `tools/build-go-host.sh --platform <platform>` builds it reproducibly into
+  `.artifacts/go-host`.
+- `tools/go-toolchain.json` pins the Go toolchain (version, URL and SHA-256
+  per platform) that packages fetch to build the Go host locally.
+
 ## [0.36.4] - 2026-11-24
 
 ### Fixed
