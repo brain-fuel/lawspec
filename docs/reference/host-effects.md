@@ -99,9 +99,7 @@ and in every request and response (`read`, `write`, `list`, `stat`,
 `realpath`, `remove`, `rename`, `mkdirs`, the `cwd` and program of `spawn`).
 On any other platform paths pass unchanged. Every host implements the same
 mapping: `hosts/go/internal/effects/winpath.go` and
-`templates/npm/core-path.mjs`. The Node host starts a program through
-`templates/npm/spawn.mjs`, as LawSpec starts every other tool: on Windows it
-resolves PATHEXT and runs `.cmd` and `.bat` files through `cmd.exe`.
+`templates/npm/core-path.mjs`.
 
 An invocation of `lawspec_main`:
 

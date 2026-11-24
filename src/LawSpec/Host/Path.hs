@@ -1,7 +1,8 @@
 -- | Lexical POSIX path arithmetic, with the semantics of Node's path.posix
 -- (resolve, join, relative), so commands compute the same paths on every
--- host without asking one. Windows paths are out of scope, as Windows is an
--- unsupported platform (DEC-haskell-application-port).
+-- host without asking one. The core stays POSIX: a Windows host presents
+-- C:\Users\me as /C:/Users/me and \\server\share as //server/share, and
+-- converts every path back (docs/reference/host-effects.md).
 -- ref:DEC-host-effect-abi
 module LawSpec.Host.Path
   ( normalise,
