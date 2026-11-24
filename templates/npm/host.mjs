@@ -959,6 +959,34 @@ export function createEffects({platform = process.platform, files = {}} = {})
 
 // Run one invocation of the core: {abi, argv, cwd} or {abi, conformance}.
 // Resolves to the core's outcome: {abi, exit}, {abi, notPorted} or {abi, error}.
+// What this host found for the core's Canon choice (tools.canon.found,
+// src/LawSpec/App/CanonProvider.hs): the bundle LAWSPEC_CANON names, the
+// native @goforgedev/canon-<platform> package, this Node and the ricestax
+// package, as `find` locates installed packages. The host only reports;
+// the core picks the native or the node-hosted provider, or says why
+// neither is available. ref:DEC-native-canon
+export const canonReport = (environment, find, node) =>
+{
+  const bundle = find(`@goforgedev/canon-${node.platform}-${node.arch}`);
+  const ricestax = find('ricestax');
+  // Every path reaches the core in its form (core-path.mjs).
+  const core = file => corePath(node.platform, path.resolve(file));
+  return {
+    found: {
+      os: node.platform,
+      ...(environment.LAWSPEC_CANON
+        ? {explicit: core(environment.LAWSPEC_CANON)}
+        : {}),
+      ...(bundle ? {native: {bundle: core(bundle)}} : {}),
+      node: {
+        path: corePath(node.platform, node.execPath),
+        version: node.version,
+      },
+      ...(ricestax ? {ricestax: {path: core(ricestax)}} : {}),
+    },
+  };
+};
+
 export async function runCore(corePath, invocation)
 {
   const {port1, port2} = new MessageChannel();

@@ -108,6 +108,7 @@ import qualified PackagesSpec
 import qualified InitSpec
 import qualified ProjectSpec
 import qualified CanonDownloadSpec
+import qualified CanonProviderSpec
 import qualified NativeTestSpec
 import qualified FailureReplaySpec
 import qualified CompilerCacheSpec
@@ -276,6 +277,7 @@ main = hspec $ do
   InitSpec.spec
   ProjectSpec.spec
   CanonDownloadSpec.spec
+  CanonProviderSpec.spec
   NativeTestSpec.spec
   FailureReplaySpec.spec
   CompilerCacheSpec.spec

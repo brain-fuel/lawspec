@@ -164,10 +164,27 @@ the registry lacks one, and with `--omit=optional` or `--ignore-scripts`:
   0.2.5 with Rice's Tax 0.4.3's grammar presets. npm installs only your
   platform's.
 - `ricestax@0.4.3` is the same Canon as WebAssembly under Node, used only on
-  a platform with no native Canon package (Windows). Without either, those
-  commands say Canon is missing; `status` and `validate` can use a matching
-  `canon` executable named by the `CANON` environment variable instead, and
-  `LAWSPEC_CANON` names a whole Canon bundle. No other command uses them.
+  a platform with no native Canon package (Windows).
+
+### Canon providers
+
+Every host (npm, Go, Maven and Gradle, pip) reports what it found, and the
+LawSpec core chooses one Canon provider the same way:
+
+1. **native**: the bundle `LAWSPEC_CANON` names, else the installed
+   `@goforgedev/canon-<platform>` package, else, in the Go host, that package
+   downloaded by the core and checked against the SHA-256 this build records.
+2. **node**: where there is no native Canon, the `ricestax` package run
+   through `node` 22 or newer. The npm host uses its installed package; the Go
+   host has the core download it from npm, checked against a recorded
+   SHA-256, into the user cache directory.
+3. **unavailable**: with neither, the project commands say so and why, for
+   example "Canon on Windows needs Node 22+ (or WSL)".
+
+`lawspec doctor` prints the provider and the reason. `CANON`, set to a matching
+`canon` executable, still overrides the command that `status` and `validate`
+run. No other command uses Canon.
+
 - `wasm-platform-kit` and the `@goforgedev/compiler-<platform>` packages are
   the native component runtime. The CLI runs the LawSpec core
   (`host-core.wasm`) and does not need them. When `wasm-platform-kit` or its package for your

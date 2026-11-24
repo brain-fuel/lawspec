@@ -26,7 +26,6 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
-	"strings"
 
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
@@ -243,95 +242,12 @@ func (h *Host) Main(ctx context.Context, argv []string, cwd string) (Outcome, er
 		}
 		invocation["resources"] = effects.CorePath(goruntime.GOOS, resources)
 	}
-	canon, err := canonTool(h.config.canon, goruntime.GOOS, goruntime.GOARCH, os.UserCacheDir)
+	canon, err := canonTool(h.config.canon, goruntime.GOOS, goruntime.GOARCH, os.UserCacheDir, probeNode)
 	if err != nil {
 		return Outcome{}, err
 	}
-	if canon != nil {
-		invocation["tools"] = map[string]any{"canon": canonForCore(canon, goruntime.GOOS)}
-	}
+	invocation["tools"] = map[string]any{"canon": canonForCore(canon, goruntime.GOOS)}
 	return h.run(ctx, invocation)
-}
-
-// canonTool is the invocation's tools.canon: the bundle WithCanon names
-// or, without one, the platform and cache directory the core downloads
-// this release's Canon package into and verifies it in. The download, its
-// digest check and the unpacking are the core's; a platform with no
-// package, or no user cache directory, gets no Canon.
-func canonTool(bundle, goos, goarch string, userCacheDir func() (string, error)) (map[string]any, error) {
-	if bundle != "" {
-		canon, err := filepath.Abs(bundle)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{
-			"command": []string{filepath.Join(canon, executableName(goos, "canon"))},
-			"presets": filepath.Join(canon, "presets"),
-		}, nil
-	}
-	platform, ok := canonPlatforms[goos+"/"+goarch]
-	if !ok {
-		return nil, nil
-	}
-	base, err := userCacheDir()
-	if err != nil {
-		return nil, nil
-	}
-	cache, err := filepath.Abs(filepath.Join(base, "lawspec"))
-	if err != nil {
-		return nil, nil
-	}
-	return map[string]any{
-		"download": map[string]string{"platform": platform, "cache": cache},
-	}, nil
-}
-
-// executableName is a program's file name on an operating system: Windows
-// runs only files named .exe (or a batch file's .cmd or .bat).
-func executableName(goos, name string) string {
-	if goos == "windows" && !strings.HasSuffix(strings.ToLower(name), ".exe") {
-		return name + ".exe"
-	}
-	return name
-}
-
-// canonForCore is a tools.canon value with its paths in the core's form
-// (effects.CorePath), which differs from the native one on Windows only.
-func canonForCore(canon map[string]any, goos string) map[string]any {
-	converted := map[string]any{}
-	for key, value := range canon {
-		switch typed := value.(type) {
-		case string:
-			converted[key] = effects.CorePath(goos, typed)
-		case []string:
-			paths := make([]string, len(typed))
-			for i, entry := range typed {
-				paths[i] = effects.CorePath(goos, entry)
-			}
-			converted[key] = paths
-		case map[string]string:
-			paths := map[string]string{}
-			for name, entry := range typed {
-				if name == "cache" {
-					entry = effects.CorePath(goos, entry)
-				}
-				paths[name] = entry
-			}
-			converted[key] = paths
-		default:
-			converted[key] = value
-		}
-	}
-	return converted
-}
-
-// canonPlatforms are the platforms a Canon package is published for, by
-// Go's names for them.
-var canonPlatforms = map[string]string{
-	"darwin/arm64": "darwin-arm64",
-	"darwin/amd64": "darwin-x64",
-	"linux/arm64":  "linux-arm64",
-	"linux/amd64":  "linux-x64",
 }
 
 // Conformance runs the core's host conformance suite in an empty scratch

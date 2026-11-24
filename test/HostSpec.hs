@@ -495,7 +495,7 @@ spec = describe "the host-effect ABI" $ do
       mapM_
         ( \tools ->
             decodeInvocation (BC.pack ("{\"abi\":2,\"argv\":[],\"cwd\":\"/w\",\"tools\":" ++ tools ++ "}"))
-              `shouldBe` Left "tools.canon must be an object with a command (an absolute program and its arguments) and an absolute presets directory, or with a download naming a platform and an absolute cache directory"
+              `shouldBe` Left "tools.canon must be an object with a command (an absolute program and its arguments) and an absolute presets directory, or with a download naming a platform and an absolute cache directory, or with what the host found"
         )
         ["{\"canon\":\"/c\"}", "{\"canon\":{\"download\":{\"platform\":\"linux-x64\",\"cache\":\"cache\"}}}", "{\"canon\":{\"download\":{\"cache\":\"/c\"}}}", "{\"canon\":{\"command\":[],\"presets\":\"/p\"}}", "{\"canon\":{\"command\":[\"canon\"],\"presets\":\"/p\"}}", "{\"canon\":{\"command\":[\"/c\"]}}", "{\"canon\":{\"command\":[\"/c\"],\"presets\":\"p\"}}"]
       decodeInvocation (BC.pack "{\"abi\":2,\"argv\":[],\"cwd\":\"/w\",\"tools\":[]}") `shouldBe` Left "tools must be an object"

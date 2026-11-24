@@ -14,6 +14,12 @@ Native Windows is supported for the CLI with the Java, Kotlin, Groovy, Scala,
 JavaScript and TypeScript targets. The other targets are best-effort on native
 Windows; WSL runs every target as Linux does.
 
+Canon has no native Windows build. On Windows the core chooses its node-hosted
+provider: the `ricestax` package, run through Node 22 or later (the npm host
+installs it; the Go host downloads it). Without Node, `lawspec project`
+reports "Canon on Windows needs Node 22+ (or WSL)". `lawspec doctor` prints
+the provider that was chosen and why.
+
 The CLI finds a build tool the way Windows does: in the project directory, then
 in each `PATH` directory, with each `PATHEXT` extension. `mvn` therefore finds
 `mvn.cmd`, and a project's `gradlew.bat` is used when it exists. A manifest

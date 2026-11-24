@@ -39,6 +39,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   host locally instead of failing: the `go` on the `PATH` if it meets the pin
   in `tools/go-toolchain.json`, else the pinned archive, verified by SHA-256.
   The result is cached per LawSpec version.
+### Changed
+
+- The core chooses which Canon runs, the same way for every host. A host
+  reports what it found (the `LAWSPEC_CANON` bundle, a native
+  `@goforgedev/canon-<platform>` package, `node` and its version, a ricestax
+  package or a cache to download one into), and the core picks the native
+  provider, else the node-hosted ricestax provider (Node 22 or later), else
+  "unavailable" with the reason, such as "Canon on Windows needs Node 22+ (or
+  WSL)". `lawspec doctor` prints the provider and the reason. The Go host can
+  now use the node-hosted provider on Windows: the core downloads
+  `ricestax@0.4.3` from npm into the user cache and checks its SHA-256. The
+  npm host reports instead of choosing, and the core runs `canon.exe` from a
+  bundle on Windows.
 
 ## [0.36.4] - 2026-11-24
 
