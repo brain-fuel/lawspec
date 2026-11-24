@@ -32,6 +32,7 @@ import Data.Char (isDigit, isSpace)
 import Data.List (find, intercalate, isInfixOf, isPrefixOf, isSuffixOf, tails)
 import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import LawSpec.App.BeamProbes (elixirProbe, erlangProbe)
+import LawSpec.App.CanonDownload (canonDoctorRow)
 import LawSpec.App.Command
 import LawSpec.App.Json
 import LawSpec.App.Process
@@ -1087,11 +1088,11 @@ probeCache location build = do
 
 -- | The doctor command: every selected target's report, then the cache's,
 -- as text or JSON; exit 1 when any is not ok.
-doctorCommand :: (Monad m) => Bool -> [(Json, FilePath)] -> Maybe CacheLocation -> String -> Command m Int
-doctorCommand json selected location build = do
+doctorCommand :: (Monad m) => Bool -> [(Json, FilePath)] -> Maybe CacheLocation -> String -> Maybe CanonSource -> Command m Int
+doctorCommand json selected location build canonSource = do
   reports <- forM selected $ \(target, root) -> doctor target root []
   cache <- maybe (pure []) (\l -> pure <$> probeCache l build) location
-  let all' = reports ++ cache
+  let all' = reports ++ cache ++ maybe [] (pure . canonDoctorRow) canonSource
       line report =
         maybe "undefined" jsString (member "target" report)
           ++ ": "

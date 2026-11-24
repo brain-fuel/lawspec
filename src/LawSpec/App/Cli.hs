@@ -364,7 +364,7 @@ compileCommand invocation arguments machineBits name configFile configRoot = do
   if name == "doctor"
     then do
       location <- cacheLocation (has "no-cache") config configRoot (invocationDirectory invocation)
-      doctorCommand json (zip selected' roots) location (buildDigest invocation)
+      doctorCommand json (zip selected' roots) location (buildDigest invocation) (invocationCanon invocation)
     else do
       forM_ (member "machineBits" config) $ \bits ->
         unless (bits `elem` [integer 32, integer 64]) (failWith "machineBits must be 32 or 64")

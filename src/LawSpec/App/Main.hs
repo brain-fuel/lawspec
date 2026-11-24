@@ -33,6 +33,7 @@ import qualified Data.Text as T
 import LawSpec.Api (CacheBackend (..), dispatch, dispatchWithCache)
 import LawSpec.App.Arguments
 import LawSpec.App.Cli (cli, reportFailure, usageText)
+import LawSpec.App.CanonProvider (CanonFound (..), NativeOffer (..), RicestaxOffer (..))
 import LawSpec.App.Command
 import LawSpec.App.Json (Json (..))
 import LawSpec.App.Project (removeCreatedState)
@@ -140,7 +141,8 @@ usageError arguments problem
 -- "tools", whose "canon" is the Canon the host ships,
 -- @{"command":["/abs/canon"],"presets":"/abs/presets"}@ ('CanonTool'), or
 -- the one the core downloads for a host that ships none,
--- @{"download":{"platform":"linux-x64","cache":"/abs/cache"}}@.
+-- @{"download":{"platform":"linux-x64","cache":"/abs/cache"}}@, or what the
+-- host found, for the core to choose from ('decodeFound').
 -- Other tools are ignored.
 decodeInvocation :: B.ByteString -> Either String Invocation
 decodeInvocation bytes = do
@@ -188,12 +190,53 @@ decodeInvocation bytes = do
           Just (String cache) <- KM.lookup "cache" download,
           isAbsolute (T.unpack cache) ->
             Right (Just (CanonDownload (T.unpack platform) (normalise (T.unpack cache))))
-      _ -> Left "tools.canon must be an object with a command (an absolute program and its arguments) and an absolute presets directory, or with a download naming a platform and an absolute cache directory"
+        | Just (Object found) <- KM.lookup "found" tool -> Just . CanonReported <$> decodeFound found
+      _ -> Left "tools.canon must be an object with a command (an absolute program and its arguments) and an absolute presets directory, or with a download naming a platform and an absolute cache directory, or with what the host found"
     _ -> Left "tools must be an object"
   pure (Invocation arguments directory build host resources canon)
   where
     text (String item) = Right (T.unpack item)
     text _ = Left "argv must be an array of strings"
+
+-- | @tools.canon.found@: what the host found, for the core to choose a
+-- Canon provider from ("LawSpec.App.CanonProvider"). Every member is
+-- optional except @os@: @explicit@ (the bundle LAWSPEC_CANON names),
+-- @native@ (@{"bundle":"/abs"}@ or @{"download":{"platform":..,"cache":"/abs"}}@),
+-- @node@ (@{"path":"/abs/node","version":"v22.1.0"}@) and @ricestax@
+-- (@{"path":"/abs"}@ or @{"download":{"cache":"/abs"}}@).
+decodeFound :: KM.KeyMap Value -> Either String CanonFound
+decodeFound found = do
+  os <- case KM.lookup "os" found of
+    Just (String name) -> Right (T.unpack name)
+    _ -> Left invalid
+  explicit <- optional "explicit" (\value -> absolute value)
+  native <- case KM.lookup "native" found of
+    Nothing -> Right NoNative
+    Just (Object offer)
+      | Just value <- KM.lookup "bundle" offer -> NativeInstalled <$> absolute value
+      | Just (Object download) <- KM.lookup "download" offer,
+        Just (String platform) <- KM.lookup "platform" download,
+        Just cache <- KM.lookup "cache" download ->
+          NativeDownloadable (T.unpack platform) <$> absolute cache
+    _ -> Left invalid
+  node <- optional "node" $ \value -> case value of
+    Object tool
+      | Just program <- KM.lookup "path" tool,
+        Just (String version') <- KM.lookup "version" tool -> (\path -> (path, T.unpack version')) <$> absolute program
+    _ -> Left invalid
+  ricestax <- case KM.lookup "ricestax" found of
+    Nothing -> Right NoRicestax
+    Just (Object offer)
+      | Just value <- KM.lookup "path" offer -> RicestaxInstalled <$> absolute value
+      | Just (Object download) <- KM.lookup "download" offer,
+        Just cache <- KM.lookup "cache" download -> RicestaxDownloadable <$> absolute cache
+    _ -> Left invalid
+  pure (CanonFound os explicit native node ricestax)
+  where
+    invalid = "tools.canon.found must have an os, and optionally an absolute explicit bundle, a native bundle or download, a node with an absolute path and a version, and a ricestax path or download"
+    absolute (String path) | isAbsolute (T.unpack path) = Right (normalise (T.unpack path))
+    absolute _ = Left invalid
+    optional name decode = maybe (Right Nothing) (fmap Just . decode) (KM.lookup name found)
 
 -- | @{"abi":2,"exit":n}@, @{"abi":2,"notPorted":"why"}@ or, for a malformed
 -- invocation, @{"abi":2,"error":{"kind":"invalid","message":"..."}}@.

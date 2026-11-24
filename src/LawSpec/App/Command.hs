@@ -63,6 +63,7 @@ import qualified Data.Set as S
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import qualified Data.Text.Encoding.Error as TE
+import LawSpec.App.CanonProvider (CanonFound)
 import LawSpec.App.Json (Json, stringify)
 import LawSpec.Host.Effect
 import LawSpec.Host.Path (isAbsolute, normalise, takeDirectory)
@@ -107,6 +108,9 @@ data CanonSource
       { downloadPlatform :: String,
         downloadCache :: FilePath
       }
+  | -- | What a host found, for the core to choose from
+    -- ("LawSpec.App.CanonProvider").
+    CanonReported CanonFound
   deriving (Eq, Show)
 
 -- | The host that runs the core: its kind ("node", "go", "native") and its
