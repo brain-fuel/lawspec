@@ -13,6 +13,7 @@ shows how to do it.
 - [Install LawSpec and create a project](install-and-init.md)
 - [Install the Go host](install-go.md)
 - [Install from Maven](install-maven.md)
+- [Install from PyPI](install-python.md)
 - [Install the Gradle plugin](install-gradle.md)
 - [Configure an existing project](configure-an-existing-project.md)
 - [Generate tests and check them in CI](generate-and-check-in-ci.md)

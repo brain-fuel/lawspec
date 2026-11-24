@@ -6,6 +6,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The `lawspec` pip package (`hosts/python`, built by `tools/package-wheel.py`):
+  deterministic platform wheels for macOS and Linux (the native build with the
+  native Canon bundle) and Windows (the Go host), and a source distribution
+  whose in-tree build backend builds the Go host with the `go` on `PATH` or a
+  pinned, verified toolchain (`tools/go-toolchain.json`). `lawspec-dev bump`
+  keeps its version, and the `python-package` CI step tests it. See
+  [Install from PyPI](docs/how-to/install-python.md).
+
 ## [0.36.4] - 2026-11-24
 
 ### Fixed
