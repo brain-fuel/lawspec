@@ -1730,7 +1730,9 @@ const cases = [
       {argv: ['project', 'status'], files: {'docs/a.md': '# A\n\nSome text.\n'}},
       ['project', 'validate', '--json'],
     ],
-    {modes: true},
+    // project status and validate report the Canon version, which may differ
+    // by patch between the native CLI's bundle and a host's core.
+    {modes: true, normalise: withoutCanonPatch},
   ],
   [
     'project-status',
