@@ -3,7 +3,7 @@
 package core
 
 // Version is the LawSpec release whose @goforgedev/core package holds the core.
-const Version = "0.36.4"
+const Version = "0.36.5"
 
 // SHA256 is the core's (host-core.wasm's) SHA-256, in lowercase hexadecimal.
-const SHA256 = "406eac8602464c01216975241b3dcf45404c395d0fbe1887f08b2f6518ae5c5f"
+const SHA256 = "27c94977d840bbcb9901820434e9765f7e8cc75f77557101f6355491a868ca9c"
