@@ -88,6 +88,18 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `make canon-diff` (or `lawspec-dev canon check --base <rev>`, `--staged`,
   `--unstaged`) reports only the findings on what changed.
 
+### Fixed
+
+- `check` and `generate` audit a program's definitions once per run again.
+  The audit's cache recognised definitions by their place in memory, and
+  each compiler stage builds its own copies, so every stage audited the
+  whole program again; it now compares their contents. Fourier-Motzkin
+  elimination in refinement proofs removes duplicate bounds and counts each
+  variable's bounds in near-linear time instead of quadratic, with the same
+  elimination order and the same verdicts. On a 6-unit, 13,230-line project
+  a cold native `generate` went from 4,323 s to 876 s, writing the same 207
+  files; peak memory rose from 5.1 GB to 6.3 GB.
+
 ## [0.36.4] - 2026-11-24
 
 ### Fixed

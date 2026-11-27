@@ -7,7 +7,8 @@ module LawSpec.Core.RefinementProof
   ) where
 
 import qualified Data.Map.Strict as M
-import Data.List (nub, minimumBy)
+import Data.List (minimumBy)
+import qualified Data.Set as S
 import Data.Ord (comparing)
 import Control.Monad.State.Strict
 import Control.Monad (foldM)
@@ -174,7 +175,7 @@ inconsistent conjuncts = do
   let booleans = [(name,b) | Boolean name b <- conjuncts]
   if any (\(name,b) -> (name,not b) `elem` booleans) booleans
     then pure True
-    else eliminate (nub [inequality | Numeric inequality <- conjuncts])
+    else eliminate (ordNub [inequality | Numeric inequality <- conjuncts])
 
 -- | Fourier-Motzkin elimination combines each lower bound with each upper bound.
 -- Positive scaling preserves order. A combined bound is strict if either input
@@ -183,12 +184,16 @@ eliminate :: [Inequality] -> Work Bool
 eliminate inequalities = do
   spend (length inequalities + 1)
   if any contradiction inequalities then pure True
-  else case nub (concat [M.keys coefficients | Inequality (Linear _ coefficients) _ <- inequalities]) of
+  else case ordNub (concat [M.keys coefficients | Inequality (Linear _ coefficients) _ <- inequalities]) of
     [] -> pure False
     variables -> do
       let coefficient name (Inequality (Linear _ coefficients) _) = M.findWithDefault 0 name coefficients
-          cost name = toInteger (length (filter ((> 0) . coefficient name) inequalities)) *
-            toInteger (length (filter ((< 0) . coefficient name) inequalities))
+          -- Each variable's count of positive and negative coefficients, in
+          -- one pass rather than one pass per variable.
+          signs = M.fromListWith (\(p, n) (p', n') -> (p + p', n + n'))
+            [ (v, if k > 0 then (1, 0) else (0, 1))
+            | Inequality (Linear _ coefficients) _ <- inequalities, (v, k) <- M.toList coefficients, k /= 0 ]
+          cost v = let (p, n) = M.findWithDefault (0, 0 :: Int) v signs in toInteger p * toInteger n
           name = minimumBy (comparing cost) variables
           positive = filter ((> 0) . coefficient name) inequalities
           negative = filter ((< 0) . coefficient name) inequalities
@@ -200,7 +205,16 @@ eliminate inequalities = do
         let combine upper@(Inequality a strictA) lower@(Inequality b strictB) =
               Inequality (plus (scale (negate (coefficient name lower)) a)
                 (scale (coefficient name upper) b)) (strictA || strictB)
-        eliminate (nub (independent ++ [combine upper lower | upper <- positive, lower <- negative]))
+        eliminate (ordNub (independent ++ [combine upper lower | upper <- positive, lower <- negative]))
   where
     contradiction (Inequality (Linear n coefficients) strict) =
       M.null coefficients && if strict then n >= 0 else n > 0
+
+-- | nub, keeping each first occurrence in order, in n log n rather than n².
+ordNub :: Ord a => [a] -> [a]
+ordNub = go S.empty
+  where
+    go _ [] = []
+    go seen (x : xs)
+      | x `S.member` seen = go seen xs
+      | otherwise = x : go (S.insert x seen) xs

@@ -23,7 +23,7 @@ is in [Since 0.33.0](#since-0330).
 | 17 | Changed | The totality proof shares a `let` binding instead of copying its conditional or match into every use. A ten-binding chain feeding a record took 46.5 s and now takes 0.09 s; chains of 12 and 14 timed out at 120 s and now take 0.1 s. The audit reports every failing definition, not only the first. | The original definition. |
 | 18 | Changed | `npm/package-lock.json` pins the optional native packages, `tools/npm-lock.mjs` regenerates it, and CI checks it. | None. The lock pins the published `@goforgedev` native packages of each release. |
 | 19 | Changed | A Go unit receives a bound-handler bridge only for abilities it uses. | The original package layout. |
-| 20 | Partly changed | See [Cache and compile time](#cache-and-compile-time). | Per-definition reuse across runs, and the `generate` slowdown. |
+| 20 | Partly changed | See [Cache and compile time](#cache-and-compile-time). | Per-definition reuse across runs. See [Profiling `generate`](#profiling-generate). |
 | 21 | Changed | `prelude.split`, `trim`, `words` and `lines` exist on every target ([sequences](../reference/language/sequences.md#pieces-of-a-text)). `prelude.map` and `prelude.filter` work over lists on every target, and one `map` serves lists and `Either` ([sequences](../reference/language/sequences.md)). A definition can be written once over either with `requires Mappable m` ([definitions](../reference/language/definitions.md)); that capability is not in 0.33.0 and ships in the next 0.33 patch. The `text-pieces` and `list-mapping` suites pass on all 18 program targets with every mutant rejected. | Projects cannot declare their own instances of `Mappable`, `Filterable`, `Foldable` or `Appendable`. |
 
 ## Cache and compile time
@@ -83,10 +83,58 @@ Not done:
   re-admits its whole unit.
 - The cache directory is never pruned, so stored parses of edited sources
   accumulate until the folder is removed.
-- The `generate` slowdown against 0.31.3 was not profiled.
 - No test asserts that a warm run admits nothing. `npm/test/cache.test.mjs`,
   which lacked it, was removed in 0.36.1, and no test since makes that
   assertion.
+
+## Profiling `generate`
+
+Report 20 measured `generate` at 810–860 s on 0.32.0 against about 580 s on
+0.31.3, on a 3-unit, 3,667-line project. That version of the project was
+never committed. The fixture here is its earliest committed version: the
+same project grown to 6 units and 13,230 lines, with its 640-line contract
+package. 0.31.3 cannot compile it (it uses a newer host built-in), so there
+is no same-fixture comparison with 0.31.3. Every figure is one run on one
+macOS ARM64 machine, from an empty cache unless it says warm.
+
+A GHC cost-centre profile of `generate` on one unit of the fixture (1,636
+lines) showed:
+
+- 37% of the time comparing core names (`Id`, a `String`), mostly from
+  Fourier-Motzkin elimination in `LawSpec.Core.RefinementProof`, which
+  size-change termination analysis calls: 17,546 proofs in one `generate`.
+- The whole-program definition audit running at least seven times in one
+  `generate` and four in one `check`. Its cache was keyed by the
+  definitions' stable names, and each stage rebuilds the definitions, so it
+  never hit.
+
+Both are fixed, not yet released: the cache compares contents, and
+elimination is near-linear. Results:
+
+| Run | Before | After |
+| --- | --- | --- |
+| `check`, one unit, native | 17.7 s | 13.6 s |
+| `generate`, one unit, native | 46.8 s | 37.8 s |
+| `generate`, one unit, native, warm | 32.4 s | 26.3 s |
+| `generate`, whole fixture, native | 4,323 s | 876 s |
+
+The generated files were identical before and after, byte for byte: 109 for
+the unit and 207 for the whole fixture. The cache now holds the definitions
+themselves, so peak memory on the whole fixture rose from 5.1 GB to 6.3 GB.
+
+What remains:
+
+- The npm CLI runs the core as WebAssembly in Node, and the Go host in
+  wazero. Only the JVM host runs it natively. On one unit, `check` took 70 s
+  through npm 0.36.4 against 17.7 s natively. The whole fixture's `generate`
+  took 12,321 s through npm against 4,323 s natively, both before the fix.
+- `generate` builds its advice first, through `inspect`, which emits the
+  plan in the normal and the compact layout; `planGeneration` then emits it
+  again. Compilation is shared between the two, emission is not. On one
+  unit, `generate --no-advice` took 24.5 s against 39.3 s, with the same
+  files.
+- A warm run reuses the stored parses and mapping selection but compiles
+  the program again: 35% of a warm `generate` on one unit.
 
 ## Since 0.33.0
 

@@ -6,10 +6,8 @@ import Control.Monad (unless, forM_, forM, foldM)
 import Data.List (nub,foldl')
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
-import Control.Exception (evaluate)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import System.IO.Unsafe (unsafePerformIO)
-import System.Mem.StableName (StableName, makeStableName)
 import LawSpec.Common
 import LawSpec.Core
 import qualified LawSpec.Core.Types as Types
@@ -85,11 +83,12 @@ auditDefinitionContractsWithScopes :: CapabilityScopes -> Int -> [DataDeclaratio
 auditDefinitionContractsWithScopes scopes bits dataDeclarations allDefinitions allContracts = unsafePerformIO $ do
   -- A program's definitions are audited by compilation, elaboration,
   -- validation and planning alike, the same definitions each time: the last
-  -- few audits are kept, keyed by the definitions' identities in memory and
-  -- the contracts' and data types' contents (compared in full) (a pure function, so this is
-  -- only a cache). An audit of thousands of definitions is seconds.
-  names <- mapM (\d -> evaluate d >>= makeStableName) allDefinitions
-  let key = AuditKey scopes bits dataDeclarations names allContracts
+  -- few audits are kept, keyed by the definitions', contracts' and data
+  -- types' contents, compared in full (a pure function, so this is only a
+  -- cache). Each stage builds its own copies of the definitions, so their
+  -- identities in memory differ while their contents agree; comparing the
+  -- contents costs a walk of the program, an audit seconds.
+  let key = AuditKey scopes bits dataDeclarations allDefinitions allContracts
   cached <- readIORef auditCache
   case lookup key cached of
     Just result -> pure result
@@ -99,7 +98,7 @@ auditDefinitionContractsWithScopes scopes bits dataDeclarations allDefinitions a
       pure result
 {-# NOINLINE auditDefinitionContractsWithScopes #-}
 
-data AuditKey = AuditKey CapabilityScopes Int [DataDeclaration] [StableName Definition] [Contract] deriving Eq
+data AuditKey = AuditKey CapabilityScopes Int [DataDeclaration] [Definition] [Contract] deriving Eq
 
 auditCache :: IORef [(AuditKey, Either [Diagnostic] [(Id, Int)])]
 auditCache = unsafePerformIO (newIORef [])
