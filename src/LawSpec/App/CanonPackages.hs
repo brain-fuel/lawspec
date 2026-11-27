@@ -18,13 +18,13 @@ where
 
 -- | The LawSpec version the tarballs below were packed for.
 canonPackagesVersion :: String
-canonPackagesVersion = "0.36.4"
+canonPackagesVersion = "0.36.5"
 
 -- | Each platform's tarball digest, in lowercase hexadecimal.
 canonPackageDigests :: [(String, String)]
 canonPackageDigests =
-  [ ("darwin-arm64", "de00535c6554a6b386e6366e52364f5022c86ff0256f292e7deb5b08099c8630"),
-    ("darwin-x64", "8f52e7e9a0c6b99466c356fa611a497458c2f47cf5b858935e2990475473224c"),
-    ("linux-arm64", "b7496ff154c8596436cff1904b1d8f9048be0735bf28677cce01754a760db1b8"),
-    ("linux-x64", "639d940b7519308208bc76af5310633235edac8b2a706cfcb294c485297fe933")
+  [ ("darwin-arm64", "b78554774b1ff7f6ba0f73ff9cf1976fb0f742c6f70f26bd38c92578c2b9499f"),
+    ("darwin-x64", "2498532b951b9bba6019849590c32fa1ff18f648681d90eb1bc1e17bcd8e8a67"),
+    ("linux-arm64", "71d186b4391ece4801d1dfc590c29c72e3a1a654fe792f91a8c006d426708d73"),
+    ("linux-x64", "a714e521ca4776a2d0483c470d5e7144f51964033925eebc8dd3ed2c89356863")
   ]
