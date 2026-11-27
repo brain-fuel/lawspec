@@ -6,6 +6,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.36.5] - 2026-11-27
+
 ### Added
 
 - The Go host builds for Windows (`windows/amd64` and `windows/arm64`):
@@ -3919,7 +3921,8 @@ A maintenance release. The language, generated code and API are unchanged from
   machine-sized bindings reject an architecture mismatch. Rust adapters take
   owned values.
 
-[Unreleased]: https://github.com/brain-fuel/lawspec/compare/v0.36.4...HEAD
+[Unreleased]: https://github.com/brain-fuel/lawspec/compare/v0.36.5...HEAD
+[0.36.5]: https://github.com/brain-fuel/lawspec/compare/v0.36.4...v0.36.5
 [0.36.4]: https://github.com/brain-fuel/lawspec/compare/v0.36.3...v0.36.4
 [0.36.3]: https://github.com/brain-fuel/lawspec/compare/v0.36.2...v0.36.3
 [0.36.2]: https://github.com/brain-fuel/lawspec/compare/v0.36.1...v0.36.2

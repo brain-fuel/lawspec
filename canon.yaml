@@ -1,4 +1,4 @@
-version: 0.36.4
+version: 0.36.5
 canon: 0.2.6
 registry: canonical_refs.yaml
 decisions: canonical_decisions.yaml

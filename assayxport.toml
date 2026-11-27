@@ -9,7 +9,7 @@
 # bundle's wheels are named otherwise, publish runs ax on a copy of this file
 # that lists the bundle's.
 schema_version = 2
-version = "0.36.4"
+version = "0.36.5"
 policy = "maven-repository"
 group_id = "dev.goforge"
 staging = "hosts/jvm/target/central-staging"
@@ -18,11 +18,11 @@ targets = ["npm", "mvn", "pypi", "go"]
 
 [npm]
 registry = "https://registry.npmjs.org"
-packages = ["@goforgedev/canon-darwin-arm64=.artifacts/publish/0.36.4/npm/goforgedev-canon-darwin-arm64-0.36.4.tgz", "@goforgedev/canon-darwin-x64=.artifacts/publish/0.36.4/npm/goforgedev-canon-darwin-x64-0.36.4.tgz", "@goforgedev/canon-linux-arm64=.artifacts/publish/0.36.4/npm/goforgedev-canon-linux-arm64-0.36.4.tgz", "@goforgedev/canon-linux-x64=.artifacts/publish/0.36.4/npm/goforgedev-canon-linux-x64-0.36.4.tgz", "@goforgedev/compiler-darwin-arm64=.artifacts/publish/0.36.4/npm/goforgedev-compiler-darwin-arm64-0.36.4.tgz", "@goforgedev/compiler-darwin-x64=.artifacts/publish/0.36.4/npm/goforgedev-compiler-darwin-x64-0.36.4.tgz", "@goforgedev/compiler-linux-arm64=.artifacts/publish/0.36.4/npm/goforgedev-compiler-linux-arm64-0.36.4.tgz", "@goforgedev/compiler-linux-x64=.artifacts/publish/0.36.4/npm/goforgedev-compiler-linux-x64-0.36.4.tgz", "@goforgedev/core=.artifacts/publish/0.36.4/npm/goforgedev-core-0.36.4.tgz", "lawspec=.artifacts/publish/0.36.4/npm/lawspec-0.36.4.tgz@latest"]
+packages = ["@goforgedev/canon-darwin-arm64=.artifacts/publish/0.36.5/npm/goforgedev-canon-darwin-arm64-0.36.5.tgz", "@goforgedev/canon-darwin-x64=.artifacts/publish/0.36.5/npm/goforgedev-canon-darwin-x64-0.36.5.tgz", "@goforgedev/canon-linux-arm64=.artifacts/publish/0.36.5/npm/goforgedev-canon-linux-arm64-0.36.5.tgz", "@goforgedev/canon-linux-x64=.artifacts/publish/0.36.5/npm/goforgedev-canon-linux-x64-0.36.5.tgz", "@goforgedev/compiler-darwin-arm64=.artifacts/publish/0.36.5/npm/goforgedev-compiler-darwin-arm64-0.36.5.tgz", "@goforgedev/compiler-darwin-x64=.artifacts/publish/0.36.5/npm/goforgedev-compiler-darwin-x64-0.36.5.tgz", "@goforgedev/compiler-linux-arm64=.artifacts/publish/0.36.5/npm/goforgedev-compiler-linux-arm64-0.36.5.tgz", "@goforgedev/compiler-linux-x64=.artifacts/publish/0.36.5/npm/goforgedev-compiler-linux-x64-0.36.5.tgz", "@goforgedev/core=.artifacts/publish/0.36.5/npm/goforgedev-core-0.36.5.tgz", "lawspec=.artifacts/publish/0.36.5/npm/lawspec-0.36.5.tgz@latest"]
 
 [pypi]
 project = "lawspec"
-files = [".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-macosx_13_0_arm64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-macosx_13_0_x86_64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-manylinux_2_17_x86_64.musllinux_1_1_x86_64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-win_amd64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4-py3-none-win_arm64.whl", ".artifacts/publish/0.36.4/pypi/lawspec-0.36.4.tar.gz"]
+files = [".artifacts/publish/0.36.5/pypi/lawspec-0.36.5-py3-none-macosx_13_0_arm64.whl", ".artifacts/publish/0.36.5/pypi/lawspec-0.36.5-py3-none-macosx_13_0_x86_64.whl", ".artifacts/publish/0.36.5/pypi/lawspec-0.36.5-py3-none-manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", ".artifacts/publish/0.36.5/pypi/lawspec-0.36.5-py3-none-manylinux_2_17_x86_64.musllinux_1_1_x86_64.whl", ".artifacts/publish/0.36.5/pypi/lawspec-0.36.5-py3-none-win_amd64.whl", ".artifacts/publish/0.36.5/pypi/lawspec-0.36.5-py3-none-win_arm64.whl", ".artifacts/publish/0.36.5/pypi/lawspec-0.36.5.tar.gz"]
 
 [go]
 module = "goforge.dev/lawspec"
