@@ -2,29 +2,29 @@
   "darwin-arm64": {
     "name": "@goforgedev/compiler-darwin-arm64",
     "version": "0.36.5",
-    "file": "goforgedev-compiler-darwin-arm64-0.36.5-59ecb748f789.tgz",
-    "integrity": "sha512-4rS1u2ANtsAubw+I5crLw3ecEBUqBk0ohqYx/Q+GidQIdXBRzg7TF8myvICofZSB6qJZDJokUqc3glZAKy+pQA==",
-    "shasum": "59ecb748f789a86ec548936fae435373e2a03f9c"
+    "file": "goforgedev-compiler-darwin-arm64-0.36.5-20f89e34a0d0.tgz",
+    "integrity": "sha512-FCSWZJ8HqZa16itaduzHAqix8RUgZZKJlaKl1lLL5gyk2NXeb1p2UpRJ9rSNDzKS5OzqSNHp1oS0LrDls2yiEg==",
+    "shasum": "20f89e34a0d0e6d17b91550cbb3b02b863f6980f"
   },
   "darwin-x64": {
     "name": "@goforgedev/compiler-darwin-x64",
     "version": "0.36.5",
-    "file": "goforgedev-compiler-darwin-x64-0.36.5-8c207d56fda5.tgz",
-    "integrity": "sha512-+td6saDGiHThduqUlyxQKfM7Kv9eYZjlDxahACpsJFvnkFAoV6GW4E+ORM8SdvF7NcfKAfd8+qCy2v5EUI8F+Q==",
-    "shasum": "8c207d56fda56f87ac283e403f8b7f34039a5cf9"
+    "file": "goforgedev-compiler-darwin-x64-0.36.5-4befc4baa8f8.tgz",
+    "integrity": "sha512-LRJYxvx1ZYp+nn/uzPawqGQ7vBlGMwfHPeLJZDtgsDdlhfym2Q++aEZjzMClOFEzfuJfQuBvkCy3diASRnU5Hg==",
+    "shasum": "4befc4baa8f8fac61189dd6ebdaf1c0dbfb48bb4"
   },
   "linux-arm64": {
     "name": "@goforgedev/compiler-linux-arm64",
     "version": "0.36.5",
-    "file": "goforgedev-compiler-linux-arm64-0.36.5-bbfc41a8c991.tgz",
-    "integrity": "sha512-5fDbE+r4tfd/nSk09ugNzw5lP5URDAwhy1kCdwaujD4UBpEyxmm4gMmZ7p8FW//vWIkgy1IEMCyC6CGEFu6fEQ==",
-    "shasum": "bbfc41a8c99166750efbec0cd66d40d28c4084d2"
+    "file": "goforgedev-compiler-linux-arm64-0.36.5-54152e815b8c.tgz",
+    "integrity": "sha512-SoG7wFZuoQgA4wUssw+Pxl0MgV5UXxOm936w+4JHCXfRN0GegnxxZEXDKwGwEMUr2EVsTkAu7Zg5dz8VQFDh1Q==",
+    "shasum": "54152e815b8c893e99efbe5a7a2231f19d22d1b0"
   },
   "linux-x64": {
     "name": "@goforgedev/compiler-linux-x64",
     "version": "0.36.5",
-    "file": "goforgedev-compiler-linux-x64-0.36.5-22f13a4814e4.tgz",
-    "integrity": "sha512-5BPL6hLYVVpgGa/XNRwDypmRJ9qeH+M8GWBiKKe3dKLW/CpKTn9W+G7+HyyzQul/9c3/xv83HpDK3sgfwGL8hw==",
-    "shasum": "22f13a4814e4580456881c75f8cd5f29b5525bb5"
+    "file": "goforgedev-compiler-linux-x64-0.36.5-eec317e3c31f.tgz",
+    "integrity": "sha512-4+H4GTVGHQLvwHJJqQrpvQtxa0L6FNp0OkqrCyBO6HR5cuLTeOJdhxYmHfgPxFA10wNv/DnCeT1usIrKq6jf2w==",
+    "shasum": "eec317e3c31f50c99be7846c10a71b0618e35a43"
   }
 }
