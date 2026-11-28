@@ -45,7 +45,7 @@ import qualified Data.Map.Lazy as Lazy
 import qualified Data.Set as S
 import Data.Char (isLower, isUpper, isControl, toUpper, isAlphaNum, isSpace, isDigit)
 import Data.List (uncons, intercalate, isInfixOf, isPrefixOf, nub, mapAccumL)
-import Data.Maybe (fromMaybe, isJust, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Text.Megaparsec hiding (SourcePos, parse, runParserT, lookAhead)
 import qualified Text.Megaparsec as MP
 import Text.Megaparsec.Char
@@ -1064,11 +1064,14 @@ canonicalRecordP = sourceNode "record-declaration" (const Nothing) $ do
     keyword "is"; keyword "a"; keyword "record"
     fields <- recordTypeBody (recoverMany (void (symbol "}")) recordFieldStart field)
     unless (length (map fst fields) == length (nub (map fst fields))) (fail "duplicate record field")
-    rules <- many recordRule
+    clauses <- many ((Left <$> recordRule) <|> (Right <$> blankClause))
+    let rules = [rule | Left rule <- clauses]
+        blank = listToMaybe [ascii | Right ascii <- clauses]
     unless (length (map fst rules) == length (nub (map fst rules))) (fail "two rules of a record have the same name")
-    when (not (null rules) && null fields) (fail "a record without fields has nothing for a rule to read")
+    when (length [() | Right _ <- clauses] > 1) (fail "a record says blank means absent once")
+    when ((not (null rules) || isJust blank) && null fields) (fail "a record without fields has nothing for a rule to read")
     closeP "type"
-    pure (name, parameters, carrying rules fields)
+    pure (name, parameters, carrying blank rules fields)
   pure (Right (DataTypeDeclaration name parameters [ConstructorDeclaration name fields range []] range Nothing))
   where typeParameter = sourceNode "type-parameter" Just $
           parens (ident <* annotationP <* sourceNode "type-parameter-kind" (const (Just "Type")) (keyword "Type"))
@@ -1076,20 +1079,43 @@ canonicalRecordP = sourceNode "record-declaration" (const Nothing) $ do
           label <- declaredName "a field"
           annotationP
           ty <- local (M.insert "delimiter:rule-labels" AliasHeader) typeP
+          -- reported as "parcel_ref": the name the field's rule ids and
+          -- violations give it, a wire name say. ref:DEC-rule-names-and-absence
+          reported <- optional (sourceNode "reported-name" Just (try (keyword "reported" *> keyword "as") *> str))
+          forM_ reported $ \wire -> when (null wire || any (\c -> isSpace c || isControl c || c == '.') wire)
+            (fail "a reported name is a nonempty text without spaces, controls or dots")
           void (optional (sourceNode "record-type-separator" (const Nothing) (symbol ",")))
-          pure (label,ty)
-        -- rule name is p: a rule of the whole record, over its fields. It
-        -- ends with its line. The last field carries the rules, since its
+          pure (label, maybe ty (\wire -> Refined reportedBinder ty (Just (Apply (Var (reportedPrefix ++ wire)) (BoolLit True)))) reported)
+        -- rule name is p: a rule of the whole record, over its fields. Its
+        -- condition ends with its line, or continues on the lines indented
+        -- further than the word rule. `rule field.name` reports it as a rule
+        -- of that field. The last field carries the rules, since its
         -- restriction may read every field (LawSpec.ContractRules).
         recordRule = sourceNode "record-rule" (Just . fst) $ do
-          name <- try (keyword "rule" *> ident <* keyword "is")
-          unless (maybe False (isLower . fst) (uncons name)) (fail "a rule's name starts with a lowercase letter")
-          predicate <- regionExpr []
-          pure (name, predicate)
-        carrying [] fields = fields
-        carrying rules fields = init fields ++
-          [(label, Refined recordRuleBinder ty (Just (foldr1 (Binary "&&") [Apply (Var (recordRulePrefix ++ name)) predicate | (name, predicate) <- rules])))
-          | (label, ty) <- [last fields]]
+          column <- unPos . sourceColumn <$> getSourcePos
+          (name, message) <- try $ do
+            keyword "rule"
+            first <- ident
+            unless (maybe False (isLower . fst) (uncons first)) (fail "a rule's name starts with a lowercase letter")
+            rest <- optional (char '.' *> lexeme identRaw)
+            message <- optional (try (keyword "with" *> keyword "message") *> str)
+            keyword "is"
+            pure (maybe first (\suffix -> first ++ "." ++ suffix) rest, message)
+          predicate <- regionExprFrom (Just column) []
+          pure (name, maybe predicate (\text -> Apply (Apply (Var ruleMessageMarker) (StringLit text)) predicate) message)
+        -- blank means absent: no restriction of the record but an explicit
+        -- `is required` applies to an absent value. blank ASCII means absent
+        -- counts only ASCII characters as blank. ref:DEC-rule-names-and-absence
+        blankClause = sourceNode "blank-means-absent" (const Nothing) $ do
+          ascii <- try (keyword "blank" *> (True <$ keyword "ASCII" <|> pure False) <* keyword "means")
+          keyword "absent"
+          pure ascii
+        carrying blank rules fields
+          | null rules && isNothing blank = fields
+          | otherwise = init fields ++
+              [(label, Refined recordRuleBinder ty (Just (foldr1 (Binary "&&")
+                ([Var (if ascii then blankAsciiMeansAbsentMarker else blankMeansAbsentMarker) | Just ascii <- [blank]] ++ [Apply (Var (recordRulePrefix ++ name)) predicate | (name, predicate) <- rules]))))
+              | (label, ty) <- [last fields]]
 
 -- | masking Record is field shown as mask ... end masking. A mask is email,
 -- last n, hash or digest (with or without its algorithm's name) or hidden.
@@ -1444,7 +1470,7 @@ operatorExpr :: P Expr
 operatorExpr = located $ makeExprParser
     (located $ makeExprParser (located higher) [[InfixN canonicalEqualityP]])
     [ [Prefix (Unary "!" <$ canonicalLogical "not")]
-    , [Postfix ruleLabel]
+    , [Postfix (foldr1 (flip (.)) <$> some (ruleLabel <|> unlessAbsent))]
     , [InfixL (Binary "&&" <$ logicalOperator "&&" "and")]
     , [InfixL (Binary "||" <$ logicalOperator "||" "or")]
     , [InfixR ((\a b -> Binary "||" (Unary "!" a) b) <$ canonicalLogical "implies")]
@@ -1460,7 +1486,16 @@ operatorExpr = located $ makeExprParser
       unless labelling empty
       name <- sourceNode "rule-label" Just (try (keyword "as") *> ident)
       unless (maybe False (isLower . fst) (uncons name)) (fail "a rule's name starts with a lowercase letter")
-      pure (Apply (Var (ruleLabelPrefix ++ name)))
+      message <- optional (try (keyword "with" *> keyword "message") *> str)
+      pure (\restriction -> Apply (Var (ruleLabelPrefix ++ name))
+        (maybe restriction (\text -> Apply (Apply (Var ruleMessageMarker) (StringLit text)) restriction) message))
+    -- p unless absent: p does not apply to an absent value (LawSpec.ContractRules).
+    -- ref:DEC-rule-names-and-absence
+    unlessAbsent = do
+      labelling <- asks (M.member "delimiter:rule-labels")
+      unless labelling empty
+      sourceNode "unless-absent" (const Nothing) (try (keyword "unless" *> keyword "absent"))
+      pure (Apply (Var unlessAbsentMarker))
     logicalOperator symbolic word = do
 
       proposition <- asks (M.member "delimiter:proposition-logic")
@@ -1472,7 +1507,7 @@ operatorExpr = located $ makeExprParser
       -- still called as contains xs x.
       -- takes at most ends the expression a budget applies to.
       first <- notFollowedBy budgetStartP *> applicationAtom
-      rest <- many (notFollowedBy matcherWord *> notFollowedBy budgetStartP *> guardBoundary *> logicBoundary *> applicationAtom)
+      rest <- many (notFollowedBy matcherWord *> notFollowedBy budgetStartP *> guardBoundary *> logicBoundary *> ruleLabelBoundary *> applicationAtom)
       pure $ case first : rest of
         start:others | ConstructLit name [] <- unlocated start -> ConstructLit name others
         terms -> foldl1 Apply terms
@@ -1487,6 +1522,14 @@ operatorExpr = located $ makeExprParser
 -- conditional. Parentheses keep ordinary conditional arguments explicit.
 guardBoundary :: P ()
 guardBoundary = notFollowedBy (keyword "if")
+
+-- In a record field's restriction, `as` and `unless absent` end an
+-- application: `inStock v as stocked` names the rule of the call
+-- `inStock v`, rather than passing `as` to it. ref:DEC-rule-names-and-absence
+ruleLabelBoundary :: P ()
+ruleLabelBoundary = do
+  labelling <- asks (M.member "delimiter:rule-labels")
+  when labelling (notFollowedBy (keyword "as" <|> try (keyword "unless" *> keyword "absent")))
 
 logicBoundary :: P ()
 logicBoundary =
@@ -1566,7 +1609,7 @@ matcherWord :: P ()
 matcherWord = choice (map (try . lookAhead)
   [ keyword "contains", keyword "has" *> keyword "same", keyword "is" *> (keyword "subset" <|> keyword "within")
   , keyword "matches", keyword "starts" *> keyword "with", keyword "ends" *> keyword "with"
-  , keyword "fails" *> keyword "with", keyword "of" ])
+  , keyword "fails" *> keyword "with", keyword "of", keyword "is" *> (keyword "absent" <|> keyword "required") ])
 
 -- A matcher after its subject, as a function of the subject. Each is a
 -- typed prelude predicate (LawSpec.Matchers):
@@ -1598,6 +1641,10 @@ matcherSuffix operand = choice
   , try (keyword "ends" *> keyword "with") *> (call "endsWith" <$> operand)
   , try (keyword "fails" *> keyword "with") *> failsWith
   , keyword "matches" *> (regexLiteral <|> formatLiteral <|> matcherPatternP <|> (call "matchesRegex" <$> operand))
+  -- x is absent, x is required: of a record's field (LawSpec.ContractRules).
+  -- ref:DEC-rule-names-and-absence
+  , try (keyword "is" *> keyword "absent") *> pure (Apply (Var absentMarker))
+  , try (keyword "is" *> keyword "required") *> pure (Apply (Var requiredMarker))
   ]
   where
     call name other subject = Apply (Apply (Var ("prelude." ++ name)) subject) other
@@ -3585,7 +3632,14 @@ genAtomP = choice
 -- settings follow one another without delimiters, so an expression must not
 -- read the next setting as arguments.
 regionExpr :: [[String]] -> P Expr
-regionExpr stops = sourceNode "line-expression" (const Nothing) $ do
+regionExpr = regionExprFrom Nothing
+
+-- | An expression that ends with its line, unless the next line is indented
+-- further than the given column: then it continues there, as a definition's
+-- body continues under its head (the offside rule of Haskell and Lean). A
+-- record rule's condition is read this way. ref:DEC-rule-names-and-absence
+regionExprFrom :: Maybe Int -> [[String]] -> P Expr
+regionExprFrom continuation stops = sourceNode "line-expression" (const Nothing) $ do
 
   st <- getParserState
   let input = stateInput st
@@ -3605,7 +3659,10 @@ regionExpr stops = sourceNode "line-expression" (const Nothing) $ do
   where
     cut :: Int -> String -> String
     cut _ [] = []
+    cut depth ('\n' : rest) | continues rest = '\n' : cut depth rest
     cut _ ('\n' : _) = []
+    cut depth rest@('-' : '-' : _) | Just _ <- continuation =
+      let (comment, after) = break (== '\n') rest in comment ++ cut depth after
     cut 0 rest@('-' : '-' : _) = takeWhile (/= '\n') rest `seq` []
     cut depth ('"' : '|' : rest) = let (inside, after) = phraseBody rest in "\"|" ++ inside ++ cut depth after
     cut depth ('`' : '|' : rest) = let (inside, after) = phraseBody rest in "`|" ++ inside ++ cut depth after
@@ -3616,6 +3673,19 @@ regionExpr stops = sourceNode "line-expression" (const Nothing) $ do
       | c `elem` ("([{" :: String) = c : cut (depth + 1) rest
       | c `elem` (")]}" :: String) = if depth == 0 then (if [")"] `elem` stops then [] else c : cut depth rest) else c : cut (depth - 1) rest
       | otherwise = c : cut depth rest
+    -- The next line continues the expression: it is not blank and starts
+    -- right of the column. A line holding only a comment is passed over,
+    -- wherever it starts: the line after it decides.
+    continues rest = case continuation of
+      Just column -> next column rest
+      Nothing -> False
+    next column rest =
+      let (indent, text) = span (`elem` (" \t" :: String)) rest
+      in if all (`elem` (" \t\r" :: String)) (takeWhile (/= '\n') text) then False
+         else if "--" `isPrefixOf` text then (case dropWhile (/= '\n') text of
+           '\n' : more -> next column more
+           _ -> False)
+         else length indent + 1 > column
     phraseBody ('\\' : x : rest) = let (a,b) = phraseBody rest in ('\\' : x : a,b)
     phraseBody ('|' : rest) = ("|",rest)
     phraseBody (x : rest) = let (a,b) = phraseBody rest in (x:a,b)

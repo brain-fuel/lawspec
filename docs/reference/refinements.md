@@ -192,6 +192,12 @@ enumerated, keeping only satisfying tuples. A refinement `m x == e`, where `m` i
 a linear structural measure over declared data, is solved by construction; see
 [indexed families](language/indexed-families.md#generation).
 
+A text that must match a regex is built from samples of the regex, not
+filtered from random texts. Under a disjunction each side gives its own
+samples, so `v matches regex "\\s*" || v matches regex "[A-Z]{3}"` draws
+from both; a record field that is `unless absent` draws absent texts and
+matching ones alike ([record rules](language/record-rules.md#absent-values)).
+
 Shrinking checks refinements again, and repairs later inputs when an earlier one
 changes. An overflowing counterexample can shrink to `(1, 127)` but not to
 `(0, 127)`, which is outside the domain.
@@ -475,10 +481,80 @@ checked too. Every target enforces field contracts in its generated runtime
 checks and native generators. The constraints appear in the evidence as
 `construction` obligations.
 
+Each field predicate is its own obligation. The prover decides an obligation
+from the facts that share a name with it, through the field's own value or a
+condition over several fields. Facts about other fields do not count, so a
+record's width does not limit what can be proved. The search for one
+obligation may take 10000 steps. A construction whose predicate needs more
+is refused with `constructor field refinement ran out of proof work before
+it was decided`. That happens only when one condition joins many
+alternatives over the same fields; split it into conditions over fewer
+fields. Every such refusal names the constructor and the fields the predicate
+reads, for example `constructor field refinement could not be proved:
+guide.gap::type::Gap::Gap, field second`.
+
+A predicate that is a match, such as one on a `Maybe` field (`when Absent
+then ... when Present t then ...`), is proved branch by branch: each branch
+from what is known of the same branch of the value. A validator that tests
+the field with a definition made of one such match (`if shortNote d.note
+then ...`) supplies that knowledge for both branches. A test of another
+field, or one whose result is not known, proves nothing about this one.
+
 Test planning filters finite constructor domains through their field
 predicates, and searches combinations of field boundaries and contract literals
 for larger domains. The searches have finite budgets. Exhausting one reports
 that no witness was found; it never declares the domain empty.
+
+### Calls in a field restriction
+
+A runtime checks a field's restriction wherever a value is built, with no
+definitions in scope. A call in a restriction is therefore unfolded into the
+callee's body, its arguments bound first, as deep as the calls go. A field
+restriction may call:
+
+- built-in helpers, including `prelude.length`, `prelude.trim`,
+  `prelude.trimAsciiControl`, `prelude.isUnicodeWhitespace`, the text
+  matchers and the formats;
+- `prelude.caseFold`, which every target's runtime applies from its own copy
+  of the case-fold table;
+- the unit's own definitions that are not recursive, and the definitions they
+  call, under the same rule.
+
+A recursive definition is refused (`the restriction on field f calls g, which
+is recursive`): state the restriction on a function parameter instead, where
+any checked definition may be called.
+
+A one-of ignoring case after trimming is the usual shape:
+
+```lawspec
+unit guide.carriers
+
+function knownCarrier (v :: Text) -> Bool is
+  prelude.caseFold (prelude.trimAsciiControl v) in ["dhl", "ups", "gls"]
+end function
+
+function atMost (v :: Text) (n :: Integer) -> Bool is prelude.length v <= n
+end function
+
+type Shipment is a record{
+  carrier :: (v :: Text where knownCarrier v),
+  reference :: (v :: Text where atMost (prelude.trim v) 8)}
+end type
+end unit
+```
+
+In a restriction, `prelude.caseFold` is the runtime's own fold, applied from a
+copy of the same Unicode 17.0.0 table that the `lawspec.text` unit's
+definition uses. The totality audit treats the two as one function. When a
+validator checks `knownCarrier` and then builds a `Shipment`, the check proves
+the restriction.
+
+Generators build such a field instead of filtering random text. When a
+restriction folds case or trims, each text literal in it is also tried in
+upper case, capitalised, and surrounded by the characters that the trim
+removes (`"DHL"`, `" Ups\t"`, `"\0gls\31"`). These are hints. Every candidate is
+still checked against the whole restriction. A restriction no hint satisfies
+falls back to the bounded search and sampling above.
 
 ## Target generation limits
 

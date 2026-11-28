@@ -4,7 +4,7 @@
 -- Rendering is pure; internal persistence observes sharing only to avoid work.
 module LawSpec.Code.Doc
   ( Doc, Layout(..), text, utf8Text, utf8Length, displayWidth, hardline, softline, softbreak
-  , nest, group, multiline, prefixChoice, layoutChoice, hang, firstLineWidth, whenBroken, joinWith, flow, commaSep, delimit, delimitTrailing, block, render, selectLayout, lineComment, mapText
+  , nest, group, multiline, prefixChoice, layoutChoice, hang, firstLineWidth, whenBroken, joinWith, flow, commaSep, delimit, delimitTrailing, block, render, selectLayout, lineComment, lineCommentUnits, mapText
   , parens, unparen, bestFit, operation, argument, prefixed, lambdaBody, statementValue, flatReserve
   , Style(..), Braces(..), Measure(..), ImportOrder(..), styleFor, styleLayout, styleBlock, styleDelimit, styleImports, blankLines, topLevel
   , fitsIndented, fitsIndentedTwice, Preference(..), prefer, narrow, fullWidth
@@ -494,6 +494,9 @@ parens (Group d@(Parens _)) = d
 parens d = Parens d
 
 unparen :: Doc -> Doc
+-- not f(...) at a statement's top: ruff breaks inside the call's own
+-- brackets and leaves out the parentheses, as for a one-operator operation.
+unparen (Parens a@(Prefixed _ _)) = unparen a
 unparen (Parens a) = optionalParens a
 unparen (Group (Parens a)) = unparen (Parens a)
 -- ruff leaves out the optional parentheses of an expression with one
@@ -677,17 +680,30 @@ block indentation body =
 
 -- | Wrap explanatory comment words, never executable source or literal text.
 lineComment :: Int -> String -> String -> Doc
-lineComment width prefix content = mconcat
+lineComment = lineCommentWith length
+
+-- | lineComment for a formatter that rewraps comments by UTF-16 units, as
+-- ktfmt does: a code point above U+FFFF is two units wide (PrettyPoints).
+lineCommentUnits :: Int -> String -> String -> Doc
+lineCommentUnits = lineCommentWith (sum . map (\c -> if ord c > 0xFFFF then 2 else 1))
+
+lineCommentWith :: (String -> Int) -> Int -> String -> String -> Doc
+lineCommentWith measure width prefix content = mconcat
   [text (prefix ++ line) <> hardline | line <- wrap [] (concatMap pieces (words content))]
   where
-    capacity = max 1 (width - length prefix)
+    capacity = max 1 (width - measure prefix)
     pieces word
-      | length word <= capacity = [word]
-      | otherwise = let (part,rest) = splitAt capacity word
+      | measure word <= capacity = [word]
+      | otherwise = let (part,rest) = splitFitting 0 word
                     in part : pieces rest
+    -- The longest prefix within capacity, and at least one character.
+    splitFitting _ [] = ([], [])
+    splitFitting used (c:cs)
+      | used > 0 && used + measure [c] > capacity = ([], c:cs)
+      | otherwise = let (part,rest) = splitFitting (used + measure [c]) cs in (c:part, rest)
     wrap current [] = [unwords current | not (null current)]
     wrap current (word:rest)
-      | not (null current) && length (prefix ++ unwords (current ++ [word])) > width =
+      | not (null current) && measure (prefix ++ unwords (current ++ [word])) > width =
           unwords current : wrap [word] rest
       | otherwise = wrap (current ++ [word]) rest
 

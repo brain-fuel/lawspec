@@ -7,7 +7,8 @@ import LawSpec.IndexTerm (IndexGuard(..), IndexRelation(..), IndexTerm(..), Inde
 import Control.Monad (unless, when, forM_, foldM, forM)
 import Control.Monad.State.Strict (State, evalState, get, put)
 import Data.Graph (SCC(..), stronglyConnComp)
-import Data.List (isPrefixOf, nub, sortOn, stripPrefix)
+import Data.List (intercalate, isPrefixOf, nub, sortOn, stripPrefix)
+import Data.Maybe (isJust)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import LawSpec.Common
@@ -515,14 +516,25 @@ walk signatures contracts self provenance facts expression = case expression of
     forM_ (M.lookup tag (constructorContracts facts)) $ \contract -> do
       unless (length fields == length (constructorParameters contract))
         (Left "constructor contract arity mismatch")
-      _ <- foldM (\known condition -> do
+      -- Each condition is its own obligation, proved from what is known and
+      -- the conditions before it; the prover splits that into independent
+      -- sub-problems, so a field's other fields cost it nothing and a wide
+      -- record costs linearly in its fields.
+      -- ref:DEC-independent-refinement-obligations
+      _ <- foldM (\known (stated, condition) -> do
+        let subject = idText tag ++ constructorSubject contract stated
         -- What is known may settle the restriction the other way (a literal
         -- that breaks it): that is a refusal of the value, not a missing proof.
         unless (provesResult signatures contracts provenance known condition)
           (Left (if provesResult signatures contracts provenance known (Negated condition)
-            then "constructor field refinement does not hold for the value given: " ++ idText tag
-            else "constructor field refinement could not be proved: " ++ idText tag))
-        pure (assume True condition known)) facts (instantiateConstructor contract fields)
+            then "constructor field refinement does not hold for the value given: " ++ subject
+            else if exhaustsProofBudget known condition
+              then "constructor field refinement ran out of proof work before it was decided: " ++ subject
+                ++ " (each independent obligation may take " ++ show R.proofBudget
+                ++ " steps; this one joins too many alternatives over the same fields, so split the condition into rules over fewer fields)"
+            else "constructor field refinement could not be proved: " ++ subject))
+        pure (assume True condition known)) facts
+          (zip (constructorConditions contract) (instantiateConstructor contract fields))
       pure ()
     pure (nested ++ indexCalls)
   LetCall result callee arguments body -> do
@@ -803,10 +815,14 @@ resultCases signatures contracts scope facts expression = case expression of
       [ branch | possible (op == And) value,
         branch <- recur s (assume (op == And) value known) right]
     | (s,known,value) <- recur scope (projectionPayloadFacts facts left) left]
-  Conditional condition yes no -> concat
-    [ [branch | possible True value, branch <- recur s (assume True value known) yes] ++
-      [branch | possible False value, branch <- recur s (assume False value known) no]
-    | (s,known,value) <- recur scope facts condition]
+  -- Each branch is entered under the paths that give the condition that
+  -- truth (conditionBranches), not under every result of the condition: a
+  -- conjunction of n calls, such as a generated validator's test of its
+  -- rules, has n + 1 results but 2^n paths, of which only one makes it
+  -- true. ref:DEC-independent-refinement-obligations
+  Conditional condition yes no ->
+    concat [recur s known yes | (s,known) <- conditionBranches signatures contracts scope facts True condition] ++
+    concat [recur s known no | (s,known) <- conditionBranches signatures contracts scope facts False condition]
   _ -> [(scope,facts,expression)]
   where
     recur = resultCases signatures contracts
@@ -881,6 +897,24 @@ provesResult signatures contracts scope facts expression =
         in provesResult signatures contracts local (elementFacts known list fresh) renamed
       _ -> entails known value
 
+-- | The fields a stated constructor condition reads, for a diagnostic: the
+-- fields' names (a binder's identity ends with its name).
+constructorSubject :: ProofConstructorContract -> Proof -> String
+constructorSubject contract stated =
+  case [fieldName parameter | parameter <- constructorParameters contract, parameter `elem` freeVariables stated] of
+    [] -> ""
+    [name] -> ", field " ++ name
+    several -> ", fields " ++ intercalate ", " several
+  where
+    fieldName parameter = lastSegment (idText parameter)
+    lastSegment text = case breakOn text of
+      (_, Just rest) -> lastSegment rest
+      (name, Nothing) -> name
+    breakOn text = case text of
+      ':' : ':' : rest -> ("", Just rest)
+      c : rest -> let (name, after) = breakOn rest in (c : name, after)
+      [] -> ("", Nothing)
+
 instantiateConstructor :: ProofConstructorContract -> [Proof] -> [Proof]
 instantiateConstructor contract fields =
   map (substituteProof (M.fromList (zip (constructorParameters contract) fields)))
@@ -907,7 +941,7 @@ dataBranches scope facts value branches = case known of
     -- using these branch facts; this normalization never skips that audit.
     known = case knownResult value of
       Construct tag fields -> Just (tag,fields)
-      other -> variableIdentity other >>= (`M.lookup` constructorValues facts)
+      other -> matchIdentity other >>= (`M.lookup` constructorValues facts)
     unknown (tag,binders,body) =
       -- What the branch already uses, computed once: a constructor of a
       -- large record has hundreds of binders. The body's own names are Core
@@ -934,12 +968,12 @@ dataBranches scope facts value branches = case known of
                       | faithful value, (index, name) <- zip [0..] names
                       , let atom = projectionAtom (unwrapped value) tag index, atom `S.member` mentioned ]
           local = branchProvenance scope value names
-          selected = case variableIdentity value of
+          selected = case matchIdentity value of
             Just identity -> facts{constructorValues=M.insert identity (tag,fields) (constructorValues facts)}
             Nothing -> facts
           tracked = selected{usedVariables=S.union (S.fromList names) (usedVariables selected)}
           conditions = [substituteProof (M.fromList (zip parameters fields)) predicate
-            | Just identity <- [variableIdentity value], (candidate,parameters,predicate) <- M.findWithDefault [] identity (constructorPredicates facts),
+            | Just identity <- [matchIdentity value], (candidate,parameters,predicate) <- M.findWithDefault [] identity (constructorPredicates facts),
               candidate == tag, length parameters == length fields]
       in (local,siblingFacts (foldl (flip (assume True)) (payloadConstructorFacts (constructorFacts tracked tag fields) value tag fields) (conditions ++ projected)) tag fields,renamed)
 
@@ -978,7 +1012,17 @@ assumeOnce truth expression facts =
       remembered = if truth && faithful expression
         then (if expression `S.member` truthSet tracked then tracked else tracked{truths=expression : truths tracked, truthSet=S.insert expression (truthSet tracked)}) else tracked
       result = assumeSimple truth expression remembered
+      -- A conjunction assumed true (a disjunction assumed false) is
+      -- assumed part by part below, each part a constraint of its own, so
+      -- the whole is not one too: a chain of n conjunctions, nested one a
+      -- part, would otherwise keep every prefix, about n * n parts for the
+      -- prover to flatten. ref:DEC-independent-refinement-obligations
+      decomposed = case expression of
+        Logical And _ _ -> truth
+        Logical Or _ _ -> not truth
+        _ -> False
       constrained = case predicate expression of
+        _ | decomposed -> result
         Just p -> let c = if truth then p else R.Not p in if c `S.member` constraintSet result then result else result{constraints=c : constraints result, constraintSet=S.insert c (constraintSet result)}
         Nothing -> result
   in activatePresence constrained
@@ -1002,7 +1046,7 @@ assumeSimple truth expression facts = case expression of
   -- expression remains audited by Match; this only propagates an assumed
   -- input predicate into the constructor facts it already contains.
   Match _ [([],body)] -> assume truth body facts
-  DataMatch value branches | Just identity <- variableIdentity value ->
+  DataMatch value branches | Just identity <- matchIdentity value ->
     facts{constructorPredicates=M.insert identity (foldl (flip appendNew) (M.findWithDefault [] identity (constructorPredicates facts))
       [(tag,binders,if truth then body else Negated body) | (tag,binders,body) <- branches]) (constructorPredicates facts)}
   AllPayloads schema name value predicates | truth ->
@@ -1152,7 +1196,7 @@ textPredicate name values = case mapM literalScalar values of
 -- | The text helpers whose value on literal text is the text the reference
 -- semantics gives (helperValue), whatever the machine profile.
 literalHelpers :: [String]
-literalHelpers = ["trim", "trimAsciiControl", "rfc822Uncommented", "append", "utf8"]
+literalHelpers = ["trim", "trimAsciiControl", "caseFold", "rfc822Uncommented", "append", "utf8", "utf16"]
 
 -- | A closed term's value: a literal, or a text helper of literals (a
 -- trimmed literal, a literal address without its comments). The audit then
@@ -1180,6 +1224,17 @@ variableIdentity (Variable name) = Just name
 variableIdentity (Integral value) = variableIdentity value
 variableIdentity _ = Nothing
 
+-- | What a match is known by: a variable, or a field read from a value the
+-- audit can name (d.note). Reading a field is pure, so a match on d.note
+-- that is assumed (a validator's condition) and one that must be proved (the
+-- record's restriction on note) are about one value: the branches of the
+-- goal take the facts assumed of the same branch, Absent and Present alike,
+-- as they do for a match on a variable. ref:DEC-match-on-a-field
+matchIdentity :: Proof -> Maybe Id
+matchIdentity value = case unwrapped value of
+  Field tag index _ record | faithful record -> Just (projectionAtom (unwrapped record) tag index)
+  other -> variableIdentity other
+
 
 entails :: Facts -> Proof -> Bool
 entails initial expression
@@ -1200,9 +1255,17 @@ entails initial expression
     IsPresent value -> knownPresent facts value
     Logical And a b -> entails facts a && entails facts b
     _ -> case predicate expression of
-      Just condition -> R.prove 10000 (constraints (foldl (flip (assumeOnce True)) facts (derivedFacts facts expression))) condition == R.Proven
+      Just condition -> R.prove R.proofBudget (constraints (foldl (flip (assumeOnce True)) facts (derivedFacts facts expression))) condition == R.Proven
       Nothing -> False
 
+  where facts = projectionPayloadFacts initial expression
+
+-- | Whether the arithmetic proof of an expression ran out of work, as entails
+-- would attempt it; a diagnostic tells that apart from a finished search.
+exhaustsProofBudget :: Facts -> Proof -> Bool
+exhaustsProofBudget initial expression = case predicate expression of
+  Just condition -> R.prove R.proofBudget (constraints (foldl (flip (assumeOnce True)) facts (derivedFacts facts expression))) condition == R.Exhausted
+  Nothing -> False
   where facts = projectionPayloadFacts initial expression
 
 -- | Facts that hold of the terms an expression mentions, whatever it asserts:
@@ -1239,7 +1302,7 @@ derivedFacts facts expression = concatMap guarantee (nub calls') ++ concatMap un
     remainderBounds (a, b) =
       let r = Division False Remainder a b
           -- Only what is already known, so nested remainders stay cheap.
-          holds op x y = maybe False (\c -> R.prove 10000 (constraints facts) c == R.Proven) (predicate (ExactComparison op x y))
+          holds op x y = maybe False (\c -> R.prove R.proofBudget (constraints facts) c == R.Proven) (predicate (ExactComparison op x y))
           minus x n = ExactArithmetic Subtract x (integer n)
           plus x n = ExactArithmetic Add x (integer n)
           negative x = ExactArithmetic Subtract (integer 0) x
@@ -1773,7 +1836,23 @@ callResultFacts signatures contracts facts result callee arguments =
       remembered | entails facts existing = assume True (Variable result) facts
                  | entails facts (Negated existing) = assume False (Variable result) facts
                  | otherwise = facts
-      initial = remembered{usedVariables=S.insert result (usedVariables remembered)}
+      -- A test such as shortNote d.note, whose definition is one match on
+      -- its parameter, says on each branch what that branch's body says when
+      -- the result is true, and the opposite when it is false. Kept as an
+      -- implication on the matched value, so a later match on d.note (the
+      -- restriction a construction must prove) splits into the same
+      -- branches, Absent and Present, and each takes its own.
+      -- ref:DEC-match-on-a-field
+      implied = case (M.lookup callee (unfoldings facts), arguments) of
+        (Just (parameter, branches), [argument]) | Just identity <- matchIdentity argument
+          , bodies <- [(tag, binders, substituteProof (M.singleton parameter argument) (stripDomains body)) | (tag, binders, body) <- branches]
+          , all (\(_, _, body) -> isJust (predicate body)) bodies ->
+            M.insert identity (foldl (flip appendNew) (M.findWithDefault [] identity (constructorPredicates remembered))
+              (concat [ [(tag, binders, Logical Or (Negated (Variable result)) body), (tag, binders, Logical Or (Variable result) (Negated body))]
+                      | (tag, binders, body) <- bodies ]))
+              (constructorPredicates remembered)
+        _ -> constructorPredicates remembered
+      initial = remembered{usedVariables=S.insert result (usedVariables remembered),constructorPredicates=implied}
       -- Checked definitions are pure: equal calls have equal results, and a call
       -- on a known constructor equals the selected branch of its definition.
       equal value = ExactComparison Equal (Variable result) value

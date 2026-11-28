@@ -163,6 +163,14 @@ formatSourceWithSyntax nodes (Source path original) = Source path (stabilize 0 r
         Just index <- [Map.lookup (offset (spanStart (syntaxSpan node))) indices],
         let finish = maybe (length originalTokens) snd
               (Map.lookupGE (offset (spanEnd (syntaxSpan node))) indices)]
+    -- A record rule's later lines are indented one level beyond the word
+    -- rule, which the parser's offside rule requires of a condition that
+    -- continues. ref:DEC-rule-names-and-absence
+    ruleRanges = [(index-length (filter (<index) removed), finish-length (filter (<finish) removed)) |
+        node <- nodes, syntaxKind node == "record-rule",
+        Just index <- [Map.lookup (offset (spanStart (syntaxSpan node))) indices],
+        let finish = maybe (length originalTokens) snd
+              (Map.lookupGE (offset (spanEnd (syntaxSpan node))) indices)]
     stabilize count text
       | count >= (8 :: Int) = text
       | otherwise = let next = layout text in
@@ -221,7 +229,9 @@ formatSourceWithSyntax nodes (Source path original) = Source path (stabilize 0 r
                 not (any (\(index,_) -> case Map.lookup index rebased of
                   Just (True,_) -> True
                   _ -> False) local)
-              depth | maybe False (\(index,_) -> index `Set.member` headerSeparators) first = baseDepth-1
+              inRule = maybe False (\(index,_) -> any (\(begin,finish) -> begin < index && index < finish) ruleRanges) first
+              depth = (if inRule then 1 else 0) + plainDepth
+              plainDepth | maybe False (\(index,_) -> index `Set.member` headerSeparators) first = baseDepth-1
                     | continuation && (afterEquals || not (Map.null active)) =
                         1 + maximum (baseDepth : map snd (Map.elems active))
                     | otherwise = baseDepth

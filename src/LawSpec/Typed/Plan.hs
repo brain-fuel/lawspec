@@ -21,6 +21,7 @@ module LawSpec.Typed.Plan
 
 import Data.Char (isHexDigit)
 import Data.List (isPrefixOf, sortOn, stripPrefix, nub)
+import Data.Containers.ListUtils (nubOrd)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import Data.Graph (SCC(..), stronglyConnComp)
@@ -397,8 +398,10 @@ callees e = case expressionNode e of
 normalize :: Definition -> (String, [Id])
 normalize d =
   let binders = map binderId (definitionArguments d) ++ boundIn (definitionBody d)
-      table = M.fromList (zip (nub binders) [Id ("b" ++ show k) | k <- [0 :: Int ..]])
-      calls = nub (callees (definitionBody d))
+      -- (nubOrd: a record validator binds hundreds of names, and nub's
+      -- comparisons grew with their square)
+      table = M.fromList (zip (nubOrd binders) [Id ("b" ++ show k) | k <- [0 :: Int ..]])
+      calls = nubOrd (callees (definitionBody d))
       callTable = M.fromList (zip calls [Id ("c" ++ show k) | k <- [0 :: Int ..]])
   in (show (strip table callTable (definitionBody d)), calls)
   where

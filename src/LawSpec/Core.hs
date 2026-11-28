@@ -456,10 +456,19 @@ data Builtin = Length | IsPresent | PresentValue | RealPart | ImaginaryPart
   -- point is Unicode white space (textWhiteSpace), and the text without the
   -- code points up to U+0020 at its two ends. ref:DEC-text-pieces
   | IsUnicodeWhitespace | TrimAsciiControl
+  -- Unicode 17.0.0 full default case folding (LawSpec.CaseFold), as a
+  -- helper only inside a field restriction: a restriction is checked with no
+  -- definitions in scope, so prelude.caseFold, which definitions reach
+  -- through the lawspec.text unit, is this helper there, which every
+  -- runtime applies from its own copy of the table. ref:DEC-restriction-case-fold
+  | CaseFold
   -- An RFC 822 address without its comments, as Mail::RFC822::Address's
   -- valid() removes them before it matches (LawSpec.Formats): what the
   -- rfc822Address format matches. ref:DEC-email-format
   | Rfc822Uncommented
+  -- A Text's UTF-16 encoding, as Utf16Text: what a host whose strings are
+  -- UTF-16 (Java, JavaScript, .NET) counts and indexes. ref:DEC-text-utf16
+  | Utf16
   -- BLAKE3-256 in its three modes, each 32 bytes: blake3 bytes; blake3Keyed
   -- key bytes, whose key is 32 bytes (the audit of a definition requires
   -- that proved where it is called); blake3DeriveKey context material. The
@@ -891,12 +900,14 @@ builtinName Range = "range"
 builtinName Octets = "octets"
 builtinName BytesOf = "bytesOf"
 builtinName Utf8 = "utf8"
+builtinName Utf16 = "utf16"
 builtinName TextOf = "textOf"
 builtinName Join = "join"
 builtinName Split = "split"
 builtinName Trim = "trim"
 builtinName IsUnicodeWhitespace = "isUnicodeWhitespace"
 builtinName TrimAsciiControl = "trimAsciiControl"
+builtinName CaseFold = "caseFold"
 builtinName Rfc822Uncommented = "rfc822Uncommented"
 builtinName Blake3 = "blake3"
 builtinName Blake3Keyed = "blake3Keyed"

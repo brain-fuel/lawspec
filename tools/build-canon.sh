@@ -25,8 +25,8 @@
 #                    (.artifacts/canon-build/<platform> by default)
 #   stack            on PATH; canon's own stack.yaml at the pinned commit
 #                    names the snapshot (LTS 24.58, GHC 9.10).
-# The pins: canon's release 0.2.5 (tag v0.2.5) and the Rice's Tax release
-# built against it in lockstep, 0.4.3 (tag v0.4.3), whose npm package the
+# The pins: canon's release 0.2.6 (tag v0.2.6) and the Rice's Tax release
+# built against its minor in lockstep, 0.4.3 (tag v0.4.3), whose npm package the
 # legacy CLI runs. The executable is canon's own `canon`, the command the CANON
 # variable names; the presets are byte for byte the ones the npm package
 # copies. Nothing is written into either repository: each is cloned into the
@@ -36,8 +36,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 
-canon_commit=90f6b551e97774bd7b2fc4c521c46e87911fd74a
-canon_version=0.2.5
+canon_commit=027d32a58e44cdd0f8709644bd712854751b748d
+canon_version=0.2.6
 ricestax_commit=483dbb2ebfa41231ea3df31a12762c9b4d2f1ff2
 ricestax_version=0.4.3
 platforms=(darwin-arm64 darwin-x64 linux-arm64 linux-x64)

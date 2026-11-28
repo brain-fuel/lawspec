@@ -67,17 +67,129 @@ A field's restriction is split at `&&`; each part is one rule, with the id
 | `v matches regex "p"` | `pattern` | must match the regex `"p"` |
 | `v matches format email`, `rfc822Address`, `uuid` | `email`, `rfc822Address`, `uuid` | must be an email address, an RFC 822 address, a UUID |
 | `v in [a, b]` | `oneOf` | must be one of `[a, b]` |
+| `v is required` | `required` | is required (absent means a Maybe that is Absent, or a text that is empty or holds only white space and control characters) |
 | `check v` (a definition of the unit) | the definition's name | must satisfy `check` |
 | a list's or optional's item restriction | `items`, `payload` | |
 
 `as <name>` after a part gives it that suffix instead, and is required when
-two parts of one field would share an id. `rule <name> is <condition>`, after
+two parts of one field would share an id. A condition of several parts is
+named as a whole by writing it in parentheses: `(v == "" || v matches format
+email) as email`.
+
+An optional field's restriction applies to its payload, and an absent value
+meets it. Its rule is `<field>.payload`, unless a part of it is named: then
+that part is a rule of its own, with the field and that name as its id and
+that part's message, and the parts without a name stay `<field>.payload`.
+
+```lawspec fragment
+type Contact is a record{
+  email :: Maybe (v :: Text where v matches format email as email)}
+end type
+```
+
+`ContactDraft record{email = Absent}` has no violations, and
+`ContactDraft record{email = Present "nope"}` fails with `email.email`. `rule <name> is <condition>`, after
 the record's closing brace, is a rule of the whole record; its id is its
 name, and its condition reads the fields by name.
 
 An id is made of names only, so reordering fields or rules keeps it, and
 renaming a field or a rule changes it visibly. A restriction whose shape has
 no suffix (a disjunction, say) is refused until it is given one with `as`.
+Ids are text in the generated definitions, so every target reports the same
+ids; none re-cases them.
+
+### Reported names and messages
+
+The field part of an id is the field's name, unless the field says
+`reported as "<name>"` after its type. That name is then the field part of
+each of its ids and the `field` of each of its violations, so that a record
+can report the names a wire format uses. A reported name is a nonempty text
+without spaces, controls or dots.
+
+`rule <field>.<name> is <condition>` reports a rule of the whole record as
+a rule of that field: its id is the field's reported name, a dot and the
+name, and its violation's `field` is that field. It is still a rule of the
+whole record, so it needs an example ending `fails with` its id.
+
+`as <name> with message "<text>"`, and `rule <id> with message "<text>" is
+...`, give the rule's message. It is shown as written: no value is added.
+
+### Absent values
+
+A value is **absent** when it is a `Maybe` that is `Absent`, or a `Maybe`
+whose payload is absent, or a `Text` that is blank: empty, or holding only
+white space and control characters. Those characters are exactly the ASCII
+controls U+0000 to U+001F and U+007F, the space U+0020, and the other
+characters with Unicode's `White_Space` property: U+0085, U+00A0, U+1680,
+U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. No other type
+is ever absent, and testing one is refused.
+
+| Write | Means |
+| --- | --- |
+| `x is absent` | x is absent; x is a field, or the restricted value |
+| `x is required` | x is not absent, with the rule suffix `required` |
+| `p unless absent` | `v is absent \|\| p`, with p's id; written after a part of a field's restriction, beside `as` |
+| `blank means absent` | a clause of the record: every part of every restriction of a field that can be absent, and of a `Maybe` field's payload, is `unless absent`, except an explicit `v is required` |
+| `blank ASCII means absent` | the same clause, with an ASCII-only blank: a text is blank when it is empty or holds only the space and the ASCII controls U+0000 to U+001F (tab among them) and U+007F |
+
+The record's clause chooses what blank means for every absence test in the
+record: `is absent`, `is required`, `unless absent` and the clause itself.
+Under `blank ASCII means absent` a no-break space U+00A0, or any other
+character outside ASCII, makes a text present; under `blank means absent`,
+and in a record with neither clause, it is blank. A record says one of the
+two clauses at most.
+
+`blank means absent` leaves the record's own rules as written; they say
+what they mean with `is absent`. A list's items are not covered.
+
+A `Maybe` of a type that is never absent (`Maybe Int32`) is absent when it
+is `Absent`. Testing a `Maybe Text`, whose payload may be blank, needs a
+match the totality audit cannot prove yet, so a validator over one is
+refused with `constructor field refinement could not be proved`. Use a
+`Text` field for a text that may be missing and must be present when given.
+
+```lawspec
+unit guide.parcels
+
+function isExpress (service :: Text) -> Bool is service == "express"
+end function
+
+type Parcel is a record{
+  parcelRef :: (v :: Text where v matches regex "[A-Z]{2}[0-9]{6}" as shape) reported as "parcel_ref",
+  recipient :: (v :: Text where v is required && prelude.length v <= 40),
+  phone :: (v :: Text where v matches regex "[0-9]{6,15}" as digits),
+  service :: (v :: Text where v in ["standard", "express"])}
+  blank means absent
+  rule phone.neededForExpress with message "an express parcel needs a phone number" is
+    !(isExpress service)
+      || !(phone is absent)
+end type
+
+function parcel (u :: Unit) -> ParcelDraft is
+  ParcelDraft record{parcelRef = "GB123456", recipient = "Ann Lee",
+    phone = "0123456789", service = "express"}
+end function
+
+law "|absent values are not checked, but a required one is| is
+  definition :
+    violationsOfParcel (parcel () with parcelRef = " ", service = "") = []
+    and validateParcel (parcel () with phone = "") fails with phone.neededForExpress
+    and prelude.violatedRules (violationsOfParcel (parcel () with recipient = "\t", parcelRef = "gb1"))
+      = ["parcel_ref.shape", "recipient.required"]
+  end definition
+end law
+end unit
+```
+
+Generation builds absent values of such fields as well as present ones,
+so `R passes its own validator` and the generated laws reach both.
+
+### Rules over several lines
+
+A rule's condition ends with its line, unless the next line is indented
+further than the word `rule`: then it continues there, and so on, as
+the rule `phone.neededForExpress` above does. A blank line, or a line indented no
+further than `rule`, ends it. `lawspec fmt` keeps the line breaks.
 
 ## What is generated
 
@@ -100,9 +212,12 @@ text, integer or Boolean field ends `, but was <value>`.
 that rule. `prelude.violatedRules vs` gives the ids of a list of violations.
 
 These are ordinary checked definitions, compiled for every target like the
-unit's own. `validateR` builds `R` under one condition per rule, so the
+unit's own. `validateR` builds `R` only when every rule holds, so the
 totality audit proves that the record it returns meets every restriction; a
 validator that could let a broken value through is rejected at compile time.
+The audit proves each restriction on its own, so a record may have as many
+restricted fields as it needs
+([constructor field contracts](../refinements.md#constructor-field-contracts)).
 
 ## Generated laws
 
@@ -113,7 +228,11 @@ validator that could let a broken value through is rejected at compile time.
   exactly that id. The law is guarded, so its reach is counted: a rule that
   no generated value breaks alone makes the law `vacuous`, not passed
   ([laws and examples](laws-and-examples.md)). The law is left out when the
-  unit already has an example ending `fails with <id>`.
+  unit already has an example ending `fails with <id>`. The draft with the
+  field replaced comes from a generated builder, `draftOfRWith<Field>`
+  (`draftOfParcelWithPostcode`), one for each field these laws replace, so
+  a law's generated test stays the same size however wide `R` is. A unit
+  that declares a function of that name itself is refused.
 - A rule of the whole record has no generated law, because no draft that
   breaks it alone can be built from its shape. The unit must give an example
   ending `fails with <id>`; without one the record is refused.

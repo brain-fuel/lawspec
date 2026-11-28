@@ -9,6 +9,8 @@ import LawSpec.Regex (regexMatchesText)
 import LawSpec.Formats (rfc822Uncommented)
 import LawSpec.Blake3 (blake3, blake3DeriveKey, blake3Keyed)
 import qualified Data.ByteString as B
+import qualified Data.Map.Strict as M
+import LawSpec.CaseFoldData (caseFoldMappings)
 
 -- | Conversions follow LawSpec's rules, so a non-finite float never becomes an
 -- exact number on any target. ref:DEC-portable-exact-arithmetic
@@ -90,6 +92,7 @@ helperValue _ "regexMatches" [SSequence "Text" p, SSequence "Text" t] = SBool <$
 helperValue _ "rfc822Uncommented" [SSequence "Text" t] = Right (SSequence "Text" (map fromEnum (rfc822Uncommented (map toEnum t))))
 helperValue _ "trim" [SSequence "Text" t] = Right (SSequence "Text" (trimText t))
 helperValue _ "trimAsciiControl" [SSequence "Text" t] = Right (SSequence "Text" (trimAsciiControlText t))
+helperValue _ "caseFold" [SSequence "Text" t] = Right (SSequence "Text" (caseFoldText t))
 -- BLAKE3-256 of bytes, in its three modes. A derivation context is its
 -- text's UTF-8 bytes.
 helperValue _ "blake3" [SSequence "Bytes" bytes] = Right (bytesScalar (blake3 (B.pack (map fromIntegral bytes))))
@@ -110,6 +113,7 @@ helperValue _ "slice" [SSequence t xs, from, to] = do
       start = clamp i
   pure (SSequence t (take (max start (clamp j) - start) (drop start xs)))
 helperValue _ "utf8" [SSequence "Text" points] = Right (SSequence "Bytes" (concatMap utf8Units points))
+helperValue _ "utf16" [SSequence "Text" points] = Right (SSequence "Utf16Text" (concatMap utf16Units points))
 helperValue _ "textOf" [n] = do
   r <- exactValue n
   pure (textScalar (show (numerator r)))
@@ -142,6 +146,12 @@ utf8Units c
   | c < 0x800 = [0xC0 + c `div` 64, 0x80 + c `mod` 64]
   | c < 0x10000 = [0xE0 + c `div` 4096, 0x80 + (c `div` 64) `mod` 64, 0x80 + c `mod` 64]
   | otherwise = [0xF0 + c `div` 262144, 0x80 + (c `div` 4096) `mod` 64, 0x80 + (c `div` 64) `mod` 64, 0x80 + c `mod` 64]
+
+-- | A code point's UTF-16 units: one, or a surrogate pair above U+FFFF.
+utf16Units :: Int -> [Int]
+utf16Units c
+  | c < 0x10000 = [c]
+  | otherwise = let p = c - 0x10000 in [0xD800 + p `div` 0x400, 0xDC00 + p `mod` 0x400]
 
 -- | White space for trim and words: Unicode's White_Space property, written
 -- out so that every target's runtime uses the same set whatever its own
@@ -179,6 +189,16 @@ trimText = dropEnd . dropWhile textWhiteSpace
 -- controls and the space, which is what Java's String.trim() removes. It is
 -- not trimText: U+0085, U+00A0 and the other Unicode spaces stay, and U+0000
 -- to U+0008, U+000E to U+001F go.
+-- | Unicode 17.0.0 full default case folding, the mapping the lawspec.text
+-- unit's textCaseFold applies (LawSpec.CaseFold), code point by code point.
+-- ref:DEC-restriction-case-fold
+caseFoldText :: [Int] -> [Int]
+caseFoldText = concatMap (\point -> M.findWithDefault [point] point caseFoldPoints)
+
+caseFoldPoints :: M.Map Int [Int]
+caseFoldPoints = M.fromList [(fromEnum key, map fromEnum folded) | ([key], folded) <- caseFoldMappings]
+{-# NOINLINE caseFoldPoints #-}
+
 trimAsciiControlText :: [Int] -> [Int]
 trimAsciiControlText = dropEnd . dropWhile (<= 0x20)
   where dropEnd = reverse . dropWhile (<= 0x20) . reverse

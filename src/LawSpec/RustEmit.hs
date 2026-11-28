@@ -681,6 +681,13 @@ emitRustWithBindingsAt sourceRoot minify bindings plan@Plan{..} = either (Left .
       -- Each law is a module of tests: one per example and boundary case,
       -- and one for its generated cases, so a failure names what failed.
       -- Every test of the unit has its own turn under order random.
+      -- One literal plan for the whole file: the boundary values of a type
+      -- that several laws quantify over (a wide record, each field's law)
+      -- are emitted once, above the law modules, instead of once per law.
+      -- ref:DEC-independent-refinement-obligations
+      sharedCovers <- mapM caseCover plannedProperties
+      literals <- rustLiteralPlan (concat [Literals.coverLiterals c ++ concatMap generatorBoundaries (generatorRequirements pp)
+        | (pp, c) <- zip plannedProperties sharedCovers])
       tests <- forM (zip [0::Int ..] plannedProperties) $ \(index,pp) -> do
         let p = plannedProperty pp
             label = propertyName p
@@ -700,7 +707,6 @@ emitRustWithBindingsAt sourceRoot minify bindings plan@Plan{..} = either (Left .
             parameters used = Doc.text (if mentions "ctx" used then "ctx: &mut ls::Context" else "_ctx: &mut ls::Context") :
               [Doc.text (unusedAs n used ++ ": ls::Value") | (_,n) <- names]
         cover <- caseCover pp
-        literals <- rustLiteralPlan (Literals.coverLiterals cover ++ concatMap generatorBoundaries (generatorRequirements pp))
         -- A law's resources: each case acquires them, then runs, then
         -- releases them, the last first, even when the case fails or panics.
         let bracket inner [] = pure (statements (lateInstalls unit p (map snd resourceNames) ++ inner))
@@ -991,7 +997,7 @@ emitRustWithBindingsAt sourceRoot minify bindings plan@Plan{..} = either (Left .
               _ -> [ maybe mempty (\e -> Doc.lineComment 96 "// " (labelled ("example " ++ displayLabel (exampleName e)) (sourceLinkOf e))) example <>
                      Doc.text "#[test]" <> Doc.hardline <> function name' [] "ls::Result<()>" (harnessed (index * 1000 + k) name' (name' == "property") d)
                    | (k, (name', example, d)) <- zip [0..] caseTests ]
-            items = [Doc.text "use super::*;"] ++ rustLiteralDocuments literals ++
+            items = [Doc.text "use super::*;"] ++
               [function "check_body"
                  (Doc.text (unusedAs "ctx" assertionBody ++ ": &mut ls::Context") :
                   [Doc.text (unusedAs n assertionBody ++ ": ls::Value") | (_, n) <- withResources] ++
@@ -1061,7 +1067,7 @@ emitRustWithBindingsAt sourceRoot minify bindings plan@Plan{..} = either (Left .
               [crateUse library "lawspec_schema" "lawspec_schema" | hasSchema] ++
               [moduleDoc "support/lawspec_strategies.rs" "ls_gen"] ++
               [moduleDoc "support/lawspec_harness.rs" "lawspec_harness" | unitHarnessSettings unit /= Nothing]
-          content = Doc.joinWith blank (filter (not . null . Doc.render Doc.Compact) (wrappers ++ tests ++ benchmarks ++ map Doc.text modelTests))
+          content = Doc.joinWith blank (filter (not . null . Doc.render Doc.Compact) (wrappers ++ rustLiteralDocuments literals ++ tests ++ benchmarks ++ map Doc.text modelTests))
           -- Only what the tests use: proptest's Strategy methods and the
           -- strategy type when a law has generated cases.
           strategyUsed = any (`mentions` content) ["boxed", "prop_map", "prop_flat_map", "prop_filter"]
@@ -1141,7 +1147,7 @@ data RustLiteralPlan = RustLiteralPlan
   , rustLiteralCover :: Finite.FiniteCover -> Either String RL.Expr
   }
 
--- Finite covers and sampled boundary seeds share one law-local plan. Factories
+-- Finite covers and sampled boundary seeds share one plan per file. Factories
 -- remain functions over the context of the case which invokes them.
 rustLiteralPlan :: [V.Value] -> Either String RustLiteralPlan
 rustLiteralPlan values = do

@@ -2,6 +2,7 @@
 -- This module consumes only typed core, never surface syntax or inference.
 module LawSpec.Testing where
 import GHC.Generics (Generic)
+import Data.Char (toUpper)
 import LawSpec.Core
 import qualified LawSpec.Core.EqSet as EqSet
 import qualified LawSpec.Core.Verification as V
@@ -33,6 +34,7 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import System.Mem.StableName (StableName, makeStableName)
 import Data.Either (isLeft)
 import Data.List (find, nub, partition, sort, sortOn, stripPrefix, zip3)
+import Data.Ratio (denominator, numerator)
 import LawSpec.Formats (rfc822Uncommented)
 import LawSpec.Regex (Regex, parseRegex, regexMatches, regexSamples)
 import LawSpec.IndexTerm
@@ -521,7 +523,34 @@ domainCache = unsafePerformIO (newIORef [])
 -- and contracts, so no generated case lies outside the domain.
 -- ref:DEC-shrink-within-domain
 acceptsValue :: TypeRegistry -> Int -> Type -> Value -> Either String Bool
-acceptsValue registry bits ty value = do
+acceptsValue registry bits ty value = unsafePerformIO $ do
+  -- Every law over a wide record checks the record's boundary values, the
+  -- same values for each law, and each check evaluates every field's
+  -- refinement: the verdicts are kept, keyed as boundariesWithRegistry keys
+  -- its searches, and by the value (a pure function, so this is only a
+  -- cache). ref:DEC-independent-refinement-obligations
+  names <- mapM (\d -> evaluate d >>= makeStableName) (registryDeclarations registry)
+  let key = (show ty, value)
+  cached <- readIORef acceptanceCache
+  let (known, others) = case break ((== (bits, names)) . fst) cached of
+        (before, (_, table) : after) -> (table, before ++ after)
+        (before, []) -> (M.empty, before)
+  case M.lookup key known of
+    Just result -> pure result
+    Nothing -> do
+      let result = searchAcceptance registry bits ty value
+          -- (a bounded table: past its size it starts again)
+          table = M.insert key result (if M.size known >= 4096 then M.empty else known)
+      writeIORef acceptanceCache (take 16 (((bits, names), table) : others))
+      pure result
+{-# NOINLINE acceptsValue #-}
+
+acceptanceCache :: IORef [((Int, [StableName DataDeclaration]), M.Map (String, Value) (Either String Bool))]
+acceptanceCache = unsafePerformIO (newIORef [])
+{-# NOINLINE acceptanceCache #-}
+
+searchAcceptance :: TypeRegistry -> Int -> Type -> Value -> Either String Bool
+searchAcceptance registry bits ty value = do
   result <- checkValueWith (evaluateValuePure registry bits) registry bits ty value
   pure (case result of ValueAccepted _ -> True; RefinementRejected _ -> False)
 
@@ -559,12 +588,12 @@ scalarCases bits name = map ScalarValue (scalarBoundaries bits name)
 patternHints :: [Definition] -> Quantifier -> [Expr]
 patternHints definitions q =
   [ Expr (scalarType "Text") (Constant (SSequence "Text" (map fromEnum sample))) (GeneratedFrom (binderId (quantifiedBinder q)))
-  | sample <- patternSamples 24 (refinedPatterns definitions q) ]
+  | sample <- alternativeSamples 24 (refinedPatterns definitions q) ]
 
 -- | A few of them, for the boundary cases.
 patternValues :: [Definition] -> Quantifier -> [Value]
 patternValues definitions q =
-  [ScalarValue (SSequence "Text" (map fromEnum sample)) | sample <- patternSamples 4 (refinedPatterns definitions q)]
+  [ScalarValue (SSequence "Text" (map fromEnum sample)) | sample <- alternativeSamples 4 (refinedPatterns definitions q)]
 
 -- | A regex one text must match, and whether the text is matched after its
 -- RFC 822 comments are removed (the rfc822Address format).
@@ -590,23 +619,46 @@ textPattern :: [Int] -> Bool -> [TextPattern]
 textPattern pattern commented = [(regex, commented) | Right regex <- [parseRegex (map toEnum pattern)]]
 
 -- | The regexes a text input must match.
-refinedPatterns :: [Definition] -> Quantifier -> [TextPattern]
+refinedPatterns :: [Definition] -> Quantifier -> [[TextPattern]]
 refinedPatterns definitions q =
-  [ found | binderType (quantifiedBinder q) == scalarType "Text"
-  , found <- nub (concatMap (patterns (3 :: Int) (binderId (quantifiedBinder q))) (quantifiedPredicates q)) ]
+  [ alternative | binderType (quantifiedBinder q) == scalarType "Text"
+  , alternative <- alternatives (map (patterns (3 :: Int) (binderId (quantifiedBinder q))) (quantifiedPredicates q)) ]
   where
     patterns depth current e = case expressionNode e of
-      ShortCircuit And a b -> patterns depth current a ++ patterns depth current b
-      Let _ value body -> patterns depth current value ++ patterns depth current body
-      Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, Expr _ (Local l) _] | l == current -> textPattern pattern False
+      ShortCircuit And a b -> both (patterns depth current a) (patterns depth current b)
+      ShortCircuit Or a b -> either' (patterns depth current a) (patterns depth current b)
+      Let _ value body -> both (patterns depth current value) (patterns depth current body)
+      Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, Expr _ (Local l) _] | l == current -> [textPattern pattern False]
       Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, Expr _ (Helper Rfc822Uncommented [Expr _ (Local l) _]) _]
-        | l == current -> textPattern pattern True
+        | l == current -> [textPattern pattern True]
       -- A call on the input: the callee's body, about its parameter.
       ExternalCall callee [Expr _ (Local l) _] | l == current, depth > 0
         , d : _ <- [d | d <- definitions, declarationId (definitionDeclaration d) == callee]
         , [parameter] <- definitionArguments d ->
           patterns (depth - 1) (binderId parameter) (definitionBody d)
-      _ -> []
+      _ -> unconstrained
+
+-- | Regexes a text must match, as alternatives of which it meets one: a
+-- disjunction (an absent text or a pattern, say) gives one alternative per
+-- side, so generation draws from each. ref:DEC-rule-names-and-absence
+type PatternAlternatives = [[TextPattern]]
+
+unconstrained :: [[a]]
+unconstrained = [[]]
+
+both :: Eq a => [[a]] -> [[a]] -> [[a]]
+both left right = take 16 (nub [a ++ b | a <- left, b <- right])
+
+either' :: Eq a => [[a]] -> [[a]] -> [[a]]
+either' left right = take 16 (nub (left ++ right))
+
+-- | The alternatives of several predicates that all hold.
+alternatives :: Eq a => [[[a]]] -> [[a]]
+alternatives = filter (not . null) . map nub . foldr both unconstrained
+
+-- | Samples of each alternative.
+alternativeSamples :: Int -> [[TextPattern]] -> [String]
+alternativeSamples count = nub . concatMap (patternSamples count)
 
 -- | Boundary values of a data input whose refinement matches one of its
 -- fields against a regex (validPet p, whose body says p.name matches regex
@@ -616,25 +668,26 @@ refinedPatterns definitions q =
 fieldPatternValues :: [Definition] -> Quantifier -> [Value] -> [Value]
 fieldPatternValues definitions q values = nub
   [ DataValue ty tag (take index fields ++ [ScalarValue (SSequence "Text" (map fromEnum sample))] ++ drop (index + 1) fields)
-  | let found = concatMap (patterns (3 :: Int) (binderId (quantifiedBinder q))) (quantifiedPredicates q)
-  , index <- nub (map fst found)
-  , sample <- patternSamples 4 (nub [pattern | (at, pattern) <- found, at == index])
+  | let found = alternatives (map (patterns (3 :: Int) (binderId (quantifiedBinder q))) (quantifiedPredicates q))
+  , index <- nub (map fst (concat found))
+  , sample <- alternativeSamples 4 [nub [pattern | (at, pattern) <- alternative, at == index] | alternative <- found]
   , DataValue ty tag fields <- values, index < length fields
   , ScalarValue (SSequence "Text" _) <- [fields !! index] ]
   where
     patterns depth current e = case expressionNode e of
-      ShortCircuit And a b -> patterns depth current a ++ patterns depth current b
-      Let _ value body -> patterns depth current value ++ patterns depth current body
+      ShortCircuit And a b -> both (patterns depth current a) (patterns depth current b)
+      ShortCircuit Or a b -> either' (patterns depth current a) (patterns depth current b)
+      Let _ value body -> both (patterns depth current value) (patterns depth current body)
       Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, subject]
-        | Just index <- field (unconverted subject) -> [(index, found) | found <- textPattern pattern False]
+        | Just index <- field (unconverted subject) -> [[(index, found) | found <- textPattern pattern False]]
         | Helper Rfc822Uncommented [inner] <- expressionNode (unconverted subject), Just index <- field (unconverted inner) ->
-            [(index, found) | found <- textPattern pattern True]
+            [[(index, found) | found <- textPattern pattern True]]
       -- A call on the input: the callee's body, about its parameter.
       ExternalCall callee [argument] | local argument == Just current, depth > 0
         , d : _ <- [d | d <- definitions, declarationId (definitionDeclaration d) == callee]
         , [parameter] <- definitionArguments d ->
           patterns (depth - 1) (binderId parameter) (definitionBody d)
-      _ -> []
+      _ -> unconstrained
       where
         -- p.name, or the match a backend's plan lowers it to.
         field subject = case expressionNode subject of
@@ -653,20 +706,51 @@ fieldPatternValues definitions q values = nub
 fieldRegexSamples :: Binder -> [Expr] -> [String]
 fieldRegexSamples binder predicates =
   [ sample | binderType binder == scalarType "Text"
-  , sample <- patternSamples 24 (nub (concatMap (patterns [binderId binder]) predicates)) ]
+  , sample <- alternativeSamples 24 (alternatives (map (patterns [binderId binder]) predicates)) ] ++
+  [ sample | binderType binder == scalarType "Text"
+  , sample <- nub (concatMap foldedTextVariants [p | p <- predicates, binderId binder `elem` freeBinders p]) ]
   where
     patterns names e = case expressionNode e of
-      ShortCircuit And a b -> patterns names a ++ patterns names b
+      ShortCircuit And a b -> both (patterns names a) (patterns names b)
+      ShortCircuit Or a b -> either' (patterns names a) (patterns names b)
       Let b value body | aliases names value -> patterns (binderId b : names) body
-      Let _ value body -> patterns names value ++ patterns names body
+      Let _ value body -> both (patterns names value) (patterns names body)
       Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, subject]
-        | aliases names subject -> textPattern pattern False
-        | Helper Rfc822Uncommented [inner] <- expressionNode subject, aliases names inner -> textPattern pattern True
-      _ -> []
+        | aliases names subject -> [textPattern pattern False]
+        | Helper Rfc822Uncommented [inner] <- expressionNode subject, aliases names inner -> [textPattern pattern True]
+      _ -> unconstrained
     aliases names e = case expressionNode e of
       Local l -> l `elem` names
       Convert CheckedArgument _ inner -> aliases names inner
       _ -> False
+
+-- | Texts that a restriction which folds case or trims its subject accepts
+-- as it accepts one of its literals: each literal in upper case and
+-- capitalised when the restriction calls prelude.caseFold, and between
+-- characters each trim removes when it calls prelude.trim or
+-- prelude.trimAsciiControl. A one-of ignoring case after trimming
+-- (prelude.caseFold (prelude.trimAsciiControl v) in ["us", "gb"]) is then
+-- generated by construction, member first, rather than filtered out of
+-- random texts, which almost never meet it. Hints only: every candidate is
+-- still checked against the whole restriction. ref:DEC-restriction-case-fold
+foldedTextVariants :: Expr -> [String]
+foldedTextVariants predicate
+  | not folds && not trims = []
+  | otherwise = nub [variant | literal <- literals, variant <- variants literal, variant /= literal]
+  where
+    universe expression = expression : concatMap universe (children expression)
+    helpers = [builtin | Expr _ (Helper builtin _) _ <- universe predicate]
+    folds = CaseFold `elem` helpers
+    trims = any (`elem` helpers) [Trim, TrimAsciiControl]
+    controls = Trim `notElem` helpers
+    literals = nub [map toEnum points | Expr _ (Constant (SSequence "Text" points)) _ <- universe predicate]
+    cased text = if folds then [text, map toUpper text, capitalised text] else [text]
+    capitalised text = case text of
+      first : rest -> toUpper first : rest
+      [] -> []
+    padded text = if trims then text : [" " ++ text ++ "\t", "\n " ++ text] ++
+      ["\NUL" ++ text ++ "\US" | controls] else [text]
+    variants text = concatMap padded (cased text)
 
 -- | Every hint an input's generator draws among: comparison operands, the
 -- members of a literal list and texts its regexes match. The quantifier may
@@ -674,7 +758,38 @@ fieldRegexSamples binder predicates =
 -- (guardedQuantifier): hints only bias generation, and each refinement and
 -- guard is still evaluated on every case. ref:DEC-vacuous-outcome
 generationHints :: [Definition] -> Quantifier -> [Expr]
-generationHints definitions q = nub (domainHints q ++ patternHints definitions q)
+generationHints definitions q = nub (domainHints q ++ patternHints definitions q ++ lengthHints definitions q)
+
+-- | Texts of n - 1, n and n + 1 characters where a text input's refinement
+-- or guard compares its length with a whole number n, directly or through
+-- the checked definitions it calls (atMost32 t, whose body compares
+-- prelude.length t with 32). A bound is then met and broken by
+-- construction rather than by a random text that happens to be as long: the
+-- generated law that a draft breaking only a length rule reports it guards
+-- on that bound being broken. Hints only. ref:DEC-vacuous-outcome
+lengthHints :: [Definition] -> Quantifier -> [Expr]
+lengthHints definitions q
+  | binderType (quantifiedBinder q) /= scalarType "Text" = []
+  | otherwise = nub
+      [ Expr (scalarType "Text") (Constant (SSequence "Text" (replicate size (fromEnum 'a')))) (GeneratedFrom current)
+      | n <- concatMap (bounds (3 :: Int) current) (quantifiedPredicates q)
+      , size <- nub [n - 1, n, n + 1], size >= 0, size <= 4096 ]
+  where
+    current = binderId (quantifiedBinder q)
+    bounds depth subject e = case expressionNode e of
+      ShortCircuit _ a b -> bounds depth subject a ++ bounds depth subject b
+      Unary Not a -> bounds depth subject a
+      Let _ value body -> bounds depth subject value ++ bounds depth subject body
+      Binary op _ a b | isComparison op ->
+        [ fromInteger (numerator n) | (lhs, rhs) <- [(a, b), (b, a)], Helper Length [measured] <- [expressionNode lhs]
+        , expressionNode (unconverted measured) == Local subject
+        , Constant bound <- [expressionNode (unconverted rhs)], Right n <- [exactValue bound], denominator n == 1 ]
+      -- A call on the input: the callee's body, about its parameter.
+      ExternalCall callee [argument] | expressionNode (unconverted argument) == Local subject, depth > 0
+        , d : _ <- [d | d <- definitions, declarationId (definitionDeclaration d) == callee]
+        , [parameter] <- definitionArguments d ->
+          bounds (depth - 1) (binderId parameter) (definitionBody d)
+      _ -> []
 
 -- | The members of the literal lists an input must be in, as boundary values:
 -- the first generated cases are then inside the list.
@@ -700,6 +815,7 @@ domainHints q = concatMap walk (quantifiedPredicates q) where
   walk Expr{expressionNode=ShortCircuit _ a b} = concatMap walk [a,b]
   walk e | Just (subject, items) <- membership e, expressionNode (unconverted subject) == Local current =
     [item | item <- items, expressionType item == binderType (quantifiedBinder q), current `notElem` freeBinders item, safe item]
+  walk Expr{expressionNode=Unary Not a} = walk a
   walk Expr{expressionNode=Binary op _ a b} | isComparison op =
     [rhs | (lhs,rhs) <- [(a,b),(b,a)], expressionNode lhs == Local current, current `notElem` freeBinders rhs, safe rhs]
   walk _ = []
@@ -888,7 +1004,30 @@ hasValueContracts registry ty
 -- Recursive expansion is bounded; a growing search first finds a witness, so a
 -- long acyclic chain is never mistaken for an uninhabited domain.
 boundariesWithRegistry :: TypeRegistry -> Int -> Type -> Either String [Value]
-boundariesWithRegistry registry bits ty = do
+boundariesWithRegistry registry bits ty = unsafePerformIO $ do
+  -- Every law over a type searches its boundaries, and the per-field laws of
+  -- a wide record all quantify over it: the search is kept, keyed by the
+  -- type and the declarations' identities in memory, as auditDomains keeps
+  -- its audits (a pure function, so this is only a cache). Without it the
+  -- search, itself growing with the record, ran once per law.
+  -- ref:DEC-independent-refinement-obligations
+  names <- mapM (\d -> evaluate d >>= makeStableName) (registryDeclarations registry)
+  let key = (bits, show ty, names)
+  cached <- readIORef boundaryCache
+  case lookup key cached of
+    Just result -> pure result
+    Nothing -> do
+      let result = searchBoundaries registry bits ty
+      writeIORef boundaryCache (take 256 ((key, result) : cached))
+      pure result
+{-# NOINLINE boundariesWithRegistry #-}
+
+boundaryCache :: IORef [((Int, String, [StableName DataDeclaration]), Either String [Value])]
+boundaryCache = unsafePerformIO (newIORef [])
+{-# NOINLINE boundaryCache #-}
+
+searchBoundaries :: TypeRegistry -> Int -> Type -> Either String [Value]
+searchBoundaries registry bits ty = do
   auditDomains registry bits
   supportedWithRegistry registry ty
   if hasContracts then do
@@ -1142,8 +1281,12 @@ constrainedBoundaries registry bits root = case root of
                            _ -> False
                    , found <- textPattern points commented]
     universeOf expression = expressionNode expression : concatMap universeOf (children expression)
+    -- A literal a restriction folds or trims its subject to is met by its
+    -- variants as well (foldedTextVariants).
+    variants = nub [textScalar variant | d <- registryDeclarations registry, c <- dataConstructors d
+                   , predicate <- constructorPredicates c, variant <- foldedTextVariants predicate]
     seeds name = nub (scalarCases bits name ++
-      [ScalarValue value | literal <- constants,
+      [ScalarValue value | literal <- constants ++ variants,
         Right value <- [convertScalar bits name literal]] ++
       [ScalarValue (textScalar sample) | name == "Text", pattern <- patterns, sample <- patternSamples 4 [pattern]])
     walk :: Int -> Type -> StateT (Int, M.Map (String,Int) [Value]) (Either String) [Value]

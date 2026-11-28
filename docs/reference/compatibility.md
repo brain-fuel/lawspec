@@ -218,9 +218,10 @@ rejected.
 | `contracts-validation` | all 18 program targets |
 | `contracts-masking` | all 18 program targets. On Go, Haskell, Rust, Erlang, Elixir, Gleam, F#, C# and Swift its two mutants must fail, and their output is not checked for masked values: each mutant file declares that, with the reason, and the run prints it |
 | `contracts-primitives` | Java, JavaScript, TypeScript, Python; every other target refuses it for `rfc822Address` |
+| `contracts-wide` (a record of fourteen restricted fields and three rules) | all 18 program targets |
 
-The check (`lawspec-dev ci`) runs the first three on every program target
-and `contracts-primitives` on those four.
+The check (`lawspec-dev ci`) runs `contracts-primitives` on those four
+targets and every other suite on every program target.
 
 ## C# over F#
 

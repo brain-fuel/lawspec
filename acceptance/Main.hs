@@ -333,6 +333,7 @@ planEither extra sources target bits minify = do
       budget = TestSize.testSizeBudget
         (Source "generated laws" generatedStatements : [Source path content | (path,content) <- sources])
         (length (fromMaybe [] (list (field "tests" response))))
+        (TestSize.quantifiedFields response)
   mapM_ (\file -> TestSize.checkTestSize budget (Common.Artifact
     (text (field "path" file)) (text (field "content" file))
     (text (field "ownership" file)) (text (field "placement" file)))) files

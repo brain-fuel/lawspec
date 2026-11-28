@@ -59,7 +59,19 @@ guardPredicates body q =
     directing part = case expressionNode part of
       Helper RegexMatches _ -> True
       ExternalCall _ _ -> True
-      _ -> membership part /= Nothing
+      _ -> lengthBound part || membership part /= Nothing
+    -- A bound on the input's length, met or broken, written out or in a
+    -- definition the guard calls (Testing.lengthHints).
+    lengthBound part = case expressionNode part of
+      Unary Not inner -> lengthBound inner || called inner
+      Binary _ _ a b -> any measured [a, b]
+      _ -> False
+    called inner = case expressionNode inner of
+      ExternalCall _ _ -> True
+      _ -> False
+    measured side = case expressionNode side of
+      Helper Length _ -> True
+      _ -> False
 
 -- | Whether a law's generators are aimed by its guards alone: no input is
 -- refined, and some input has hints, which then came from guards. Emitters

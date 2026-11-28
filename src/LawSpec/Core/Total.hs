@@ -3,7 +3,7 @@ module LawSpec.Core.Total (resultBounds, validateDefinitions, validateDefinition
 
 import LawSpec.IndexTerm (FamilyIndex(..), ConstructorIndex(..), IndexGuard(..), termFields)
 import Control.Monad (unless, forM_, forM, foldM)
-import Data.List (nub,foldl')
+import Data.List (nub,foldl',isSuffixOf)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import Control.Exception (evaluate)
@@ -19,6 +19,7 @@ import qualified LawSpec.Core.PayloadPlan as Payload
 import LawSpec.Digest (digestHex, digestString)
 import LawSpec.Core.Expression (validateExpressionWithRegistry)
 import LawSpec.Core.Semantics (convertValue)
+import LawSpec.CaseFoldNames (caseFoldCallName,caseFoldIdentity)
 import LawSpec.Scalar (Scalar(..), isInteger, isExact, isNumeric, integerBounds)
 
 -- | Definitions without contracts take the same audit with none.
@@ -308,6 +309,14 @@ proofExpression schema bits = proof
       -- Search is introduced only in an execution plan. It is never an
       -- admission shortcut or an uninterpreted replacement in a proof goal.
       SearchElements {} -> T.Absurd "execution-only finite search"
+      -- prelude.caseFold is the lawspec.text definition in a definition and
+      -- the CaseFold helper in a field restriction (LawSpec.Data): one
+      -- function, so one atom, and a check of the one is a fact about the
+      -- other. ref:DEC-restriction-case-fold
+      -- A unit holds the provider's definitions under its alias
+      -- (unit::lawspecTextTextCaseFold), the provider under its own name.
+      ExternalCall identity [value] | idText identity == caseFoldIdentity || ("::" ++ caseFoldCallName) `isSuffixOf` idText identity ->
+        T.Opaque (builtinName CaseFold) [proof value]
       ExternalCall identity arguments -> T.Call identity (map proof arguments)
       ShortCircuit op left right -> T.Logical op (proof left) (proof right)
       -- An operation's checked result (LawSpec.OperationChecks): past the
@@ -351,7 +360,7 @@ proofExpression schema bits = proof
       Helper Blake3Keyed [key, bytes] -> T.keyedBy (proof key) (T.Opaque "blake3Keyed" [proof key, proof bytes])
       Helper builtin values | builtin `elem` [Blake3, Blake3DeriveKey] -> T.Opaque (builtinName builtin) (map proof values)
       Helper Rfc822Uncommented values -> T.Opaque "rfc822Uncommented" (map proof values)
-      Helper builtin values | builtin `elem` [StartsWith, EndsWith, TextContains, RegexMatches, Append, Slice, At, Range, Octets, BytesOf, Utf8, TextOf, Join, Split, Trim, Words, Lines, IsUnicodeWhitespace, TrimAsciiControl] ->
+      Helper builtin values | builtin `elem` [StartsWith, EndsWith, TextContains, RegexMatches, Append, Slice, At, Range, Octets, BytesOf, Utf8, Utf16, TextOf, Join, Split, Trim, Words, Lines, IsUnicodeWhitespace, TrimAsciiControl, CaseFold] ->
         T.Opaque (builtinName builtin) (map proof values)
       Helper IsPresent [value] -> T.IsPresent (proof value)
       Helper PresentValue [value] -> T.PresentValue (proof value)

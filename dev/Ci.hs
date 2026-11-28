@@ -1252,6 +1252,13 @@ targetSteps target =
   -- is declared unchecked there. ref:DEC-masking
   [ step (target ++ "-" ++ suite) (acceptance [suite, target])
   | suite <- ["contracts-validation", "contracts-masking"] ] ++
+  -- A record of fourteen restricted fields and three rules, past the width
+  -- at which the audit once ran out of proof work, on every program target.
+  -- ref:DEC-independent-refinement-obligations
+  [ step (target ++ "-contracts-wide") (acceptance ["contracts-wide", target]) ] ++
+  -- A field restriction that folds case is checked by each runtime's own
+  -- copy of the case-fold table. ref:DEC-restriction-case-fold
+  [ step (target ++ "-contracts-folding") (acceptance ["contracts-folding", target]) ] ++
   -- The strict address format has its comment pass on these four targets
   -- only, so the suite that uses it is refused elsewhere.
   [ step (target ++ "-contracts-primitives") (acceptance ["contracts-primitives", target])

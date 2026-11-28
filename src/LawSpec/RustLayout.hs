@@ -744,7 +744,14 @@ flatLink l = case l of
 
 -- | Operands joined by one operator break before each operator, indented.
 infixDoc :: Expr -> D.Doc
-infixDoc e = case (flat e, e) of
+infixDoc = infixDocAfter 0
+
+-- | An operation whose first line starts after a head of the given width
+-- (let x = ). rustfmt measures an operand it keeps on the line where the
+-- one before it ends from that head's width, as though the head were on
+-- every line, so the operand is narrowed by it.
+infixDocAfter :: Int -> Expr -> D.Doc
+infixDocAfter offset e = case (flat e, e) of
   (Just t, _) -> oneOf ([D.text t] ++ if null closing then [broken] else closing)
   -- A grouped control-flow operand closes immediately before its operator.
   -- rustfmt keeps the operator and the next operand's opening on that line.
@@ -759,22 +766,32 @@ infixDoc e = case (flat e, e) of
     -- (a left operand that is a broken call keeps one short right operand
     -- after its closing bracket)
     closing = case rest of
-      [(op, x)] | callRoot first, Just r <- oneLine x, Just f <- oneLine first ->
-        [D.text f <> D.nest 4 (D.hardline <> D.text (op ++ " ") <> expr x), expr first <> D.text (" " ++ op ++ " " ++ r)]
+      [(op, x)] | callRoot first, Just _ <- oneLine x, Just f <- oneLine first ->
+        -- (the operand kept after the bracket breaks itself when it does
+        -- not fit there, measured from the head as a kept operand is)
+        [D.text f <> D.nest 4 (D.hardline <> D.text (op ++ " ") <> expr x), expr first <> D.text (" " ++ op ++ " ") <> kept (length op + 2 + closingWidth first) x]
       _ -> []
     -- (rustfmt's rewrite_pairs_multiline keeps an operand on the line where
     -- the one before it ends when that line is no wider than an indent,
     -- which is so after a call that had to break: its closing bracket
     -- stands alone)
     broken = expr first <> mconcat
-      [ if closesAlone before then D.text (" " ++ op ++ " ") <> kept x else D.nest 4 (D.hardline <> D.text (op ++ " ") <> expr x)
+      [ if closesAlone before then D.text (" " ++ op ++ " ") <> kept (length op + 2 + closingWidth before) x else D.nest 4 (D.hardline <> D.text (op ++ " ") <> expr x)
       | (before, (op, x)) <- zip (first : map snd rest) rest ]
     closesAlone x = callRoot x && isNothing (oneLine x)
     -- (a parenthesised operand kept on that line is laid out a column
     -- short, for its closing parenthesis, as rustfmt's rewrite_paren does)
-    kept x = case x of
+    -- (an operation inside a kept parenthesis measures its own kept
+    -- operands as rustfmt's shape for it does: from the head, the operator
+    -- and closing bracket before it and both parentheses, as though all of
+    -- them were on every line, since a narrowing ends at a line break)
+    kept shift x = D.narrow offset (case x of
+      Paren a@(Infix {}) -> D.text "(" <> D.narrow 1 (infixDocAfter (offset + shift + 2) a) <> D.text ")"
       Paren a -> D.text "(" <> D.narrow 1 (expr a) <> D.text ")"
-      _ -> expr x
+      _ -> expr x)
+    closingWidth x = case x of
+      Try _ -> 2
+      _ -> 1
     operands x = case x of
       Infix p op a b -> let (f, r) = sameLevel p a in (f, r ++ [(op, b)])
       _ -> (x, [])
@@ -829,6 +846,7 @@ letDoc binding e =
     let head' = D.text (binding ++ " =")
         value = (case e of
           If c a b -> ifDocOf 0 c a b
+          Infix {} -> infixDocAfter (width (binding ++ " = ")) e
           _ -> expr e) <> D.text ";"
         sameValue = D.text " " <> value
         -- (an if moved to the next line leaves room for the semicolon)
@@ -839,7 +857,9 @@ letDoc binding e =
         -- next line when its scrutinee is on one line there)
         matched = case e of
           Match {} -> True
-          If c _ _ -> isJust (oneLine e) || blockCondition c
+          -- (rustfmt also moves an if whose condition breaks after the = but
+          -- fits on one line there)
+          If c _ _ -> isJust (oneLine e) || blockCondition c || isJust (oneLine c)
           _ -> False
     in if shallow e || matched
       then head' <> D.prefer (D.NextLineValue (isChain e) (if triedChain e then 2 else 0)) sameValue nextValue sameValue nextValue
