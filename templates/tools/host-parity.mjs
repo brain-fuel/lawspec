@@ -2098,19 +2098,33 @@ const cases = [
     [['doctor'], ['doctor', '--json'], ['doctor', '--no-cache'], ['doctor', '--target', 'yaml']],
     {normalise: withoutCanonSource},
   ],
-  ['doctor-go', 'go', [['doctor'], ['doctor', '--json']], {requires: ['go']}],
+  [
+    'doctor-go',
+    'go',
+    [['doctor'], ['doctor', '--json']],
+    {requires: ['go'], normalise: withoutCanonSource},
+  ],
   [
     'doctor-go-unresolved',
     'go',
     [['doctor']],
-    {requires: ['go'], files: {'go.mod': 'module example.com/go\n\ngo 1.25.0\n', 'go.sum': null}},
+    {
+      requires: ['go'],
+      files: {'go.mod': 'module example.com/go\n\ngo 1.25.0\n', 'go.sum': null},
+      normalise: withoutCanonSource,
+    },
   ],
-  ['doctor-javascript', 'javascript', [['doctor'], ['doctor', '--json']]],
+  [
+    'doctor-javascript',
+    'javascript',
+    [['doctor'], ['doctor', '--json']],
+    {normalise: withoutCanonSource},
+  ],
   [
     'doctor-javascript-commonjs',
     'javascript',
     [['doctor']],
-    {files: {'package.json': '{"type": "commonjs"}\n'}},
+    {files: {'package.json': '{"type": "commonjs"}\n'}, normalise: withoutCanonSource},
   ],
   [
     'generate-go',
