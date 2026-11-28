@@ -60,6 +60,15 @@ end law
 end unit
 ```
 
+When most fields may be left empty, write `blank means absent` after the
+fields: no restriction then applies to an absent value (an `Absent`, or a
+text that is empty or holds only white space and control characters) but
+an explicit `v is required`. Give a field the name a wire format uses for
+it with `reported as "<name>"`, and a rule its own message with `as <name>
+with message "<text>"`. A long `rule` continues on lines indented further
+than the word `rule`. [Record rules](../reference/language/record-rules.md#absent-values)
+has the details.
+
 Naming `validateOrder`, `violationsOfOrder` or `OrderDraft` is what makes
 LawSpec generate them. A rule of the whole record, `noteForGift` here, needs
 an example that ends `fails with noteForGift`; LawSpec refuses the record

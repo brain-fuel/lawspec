@@ -1167,6 +1167,10 @@ jakarta-validation:
   kind: article
   title: "Jakarta Validation 3.0: Validator.validate and ConstraintViolation"
   locator: https://jakarta.ee/specifications/bean-validation/3.0/jakarta-bean-validation-spec-3.0.html
+unicode-proplist:
+  kind: article
+  title: "Unicode Character Database, PropList.txt (White_Space)"
+  locator: https://www.unicode.org/Public/UCD/latest/ucd/PropList.txt
 json-schema-validation:
   kind: article
   title: "JSON Schema Validation 2020-12 (pattern, maxLength, enum; regular expressions)"

@@ -1,5 +1,5 @@
 -- | Record rules, validators and masking (LawSpec.ContractRules).
-module ContractRulesSpec (test_recordRulesBecomeCheckedValidators) where
+module ContractRulesSpec (test_recordRulesBecomeCheckedValidators, test_namedRulesAndAbsentValues) where
 
 import Data.Aeson (Value(..), decode, encode, object, (.=))
 import qualified Data.Aeson as A
@@ -34,6 +34,7 @@ import LawSpec.Regex (parseRegex, regexMatches, regexSamples)
 import LawSpec.Scaffold (scaffoldFiles)
 import LawSpec.Targets (programTargets)
 import LawSpec.Testing (constrainedBoundaries)
+import LawSpec.SourceText (formatSource)
 
 check :: [String] -> Either [Diagnostic] ([Unit], [Expanded])
 check body = compile [Source "source.lawspec" (unlines (["unit probe.rules", ""] ++ body ++ ["end unit"]))]
@@ -658,3 +659,122 @@ test_recordRulesBecomeCheckedValidators = describe "record rules" $ do
       , "wrapper Written is Text where nonblank value end wrapper"
       , "function refusal (text :: Text) -> Written is Written text end function" ]
       "constructor field refinement could not be proved"
+
+parcel :: [String]
+parcel =
+  [ "function isExpress (service :: Text) -> Bool is service == \"express\""
+  , "end function"
+  , "type Parcel is a record{"
+  , "  parcelRef :: (v :: Text where v matches regex \"[A-Z]{2}[0-9]{6}\" as shape) reported as \"parcel_ref\","
+  , "  recipient :: (v :: Text where v is required && prelude.length v <= 40),"
+  , "  phone :: (v :: Text where v matches regex \"[0-9]{6,15}\" as digits with message \"a phone number is digits\"),"
+  , "  declaredValue :: (v :: Maybe Int32 where v is required),"
+  , "  weightGrams :: (v :: Int32 where 1 <= v)}"
+  , "  blank means absent"
+  , "  rule phone.neededForExpress is"
+  , "    !(isExpress recipient)"
+  , "      -- a comment inside the condition"
+  , "      || !(phone is absent)"
+  , "end type"
+  , "function sample (u :: Unit) -> ParcelDraft is"
+  , "  ParcelDraft record{parcelRef = \"GB123456\", recipient = \"Ann\", phone = \"0123456\", declaredValue = Present 3, weightGrams = 1}"
+  , "end function"
+  , "law \"|express needs a phone| is"
+  , "  definition :"
+  , "    validateParcel (sample () with recipient = \"express\", phone = \"\") fails with phone.neededForExpress"
+  , "  end definition"
+  , "end law" ]
+
+-- | The rule of each id: its reported field, its kind and its message.
+-- ref:DEC-rule-names-and-absence
+test_namedRulesAndAbsentValues :: Spec
+test_namedRulesAndAbsentValues = describe "named rules and absent values" $ do
+  it "name each id by the field's reported name and the rule's name" $
+    case check parcel of
+      Left diagnostics -> expectationFailure (concatMap message diagnostics)
+      Right (units, _) -> do
+        let [contract] = recordContracts (probe units)
+            rows = [(contractRuleId rule, contractRuleField rule, contractRuleKind rule) | rule <- contractRules contract]
+        rows `shouldBe`
+          [ ("parcel_ref.shape", Just "parcel_ref", "predicate"), ("recipient.required", Just "recipient", "required")
+          , ("recipient.maxLength", Just "recipient", "maxLength"), ("phone.digits", Just "phone", "predicate")
+          , ("declaredValue.required", Just "declaredValue", "required"), ("weightGrams.min", Just "weightGrams", "min")
+          , ("phone.neededForExpress", Just "phone", "record") ]
+        [contractRuleMessage rule | rule <- contractRules contract, contractRuleId rule `elem` ["phone.digits", "recipient.required"]]
+          `shouldBe` [ "recipient is required (absent means a Maybe that is Absent, or a text that is empty or holds only white space and control characters)"
+                     , "a phone number is digits" ]
+  it "generate an isolating law for a field rule, not for a rule reported as a field's" $
+    case check parcel of
+      Left diagnostics -> expectationFailure (concatMap message diagnostics)
+      Right (units, _) -> map lawName (laws (probe units)) `shouldSatisfy` \names ->
+        all (`elem` names) ["Parcel reports recipient.required alone", "Parcel reports phone.digits alone", "Parcel passes its own validator"]
+          && "Parcel reports phone.neededForExpress alone" `notElem` names
+  it "leave an absent value to every restriction but `is required`" $
+    case check parcel of
+      Left diagnostics -> expectationFailure (concatMap message diagnostics)
+      Right (units, _) -> do
+        let [record] = [declaration | declaration <- dataTypes (probe units), dataTypeName declaration == "Parcel"]
+            shown = show record
+        -- The blank test is the portable regex, under a disjunction for each
+        -- restriction but the required one; no marker is left.
+        shown `shouldSatisfy` isInfixOf (show blankText)
+        shown `shouldSatisfy` (not . isInfixOf "lawspec.")
+  it "refuse absence where the type cannot be absent, and say what absent means" $ do
+    refused ["type T is a record{n :: (v :: Int32 where v >= 1 unless absent)}", "end type"]
+      "`unless absent` restricts a value that can be absent, and a value of type Int32 never is: absent means a Maybe that is Absent, or a text"
+    refused ["type T is a record{n :: (v :: Int32 where v is required)}", "end type"] "the field n: v is of type Int32, which is never absent"
+    refused ["function f (t :: Text) -> Bool is t is absent end function"] "are written in a record's field restrictions and rules"
+    refused ["type T is a record{n :: Text reported as \"a.b\"}", "end type"] "a reported name is a nonempty text without spaces, controls or dots"
+    refused ["type T is a record{n :: Text}", "  rule m.x is n == \"\"", "end type", "function f (d :: TDraft) -> Bool is violationsOfT d = [] end function"]
+      "the rule m.x names m, which is not a field of the record"
+  it "end a rule's condition at a line indented no further than the rule" $ do
+    refused ["type T is a record{n :: Text}", "  rule r is n == \"a\"", "  || n == \"b\"", "end type"] ""
+    either (concatMap message) (const "") (check ["type T is a record{n :: Text}", "  rule r is n == \"a\"", "    || n == \"b\"", "end type"]) `shouldBe` ""
+  it "lay out a rule over several lines with the formatter" $ do
+    let source = Source "parcel.lawspec" (unlines (["unit probe.rules", ""] ++ parcel ++ ["end unit"]))
+        formatted = formatSource source
+    -- The rule's later lines stay right of the word rule, so the
+    -- condition still continues there.
+    content formatted `shouldSatisfy` isInfixOf "\nrule phone.neededForExpress is\n  !(isExpress recipient)\n"
+    content formatted `shouldSatisfy` isInfixOf "|| !(phone is absent)\n"
+    either (concatMap message) (const "") (compile [formatted]) `shouldBe` ""
+    formatSource formatted `shouldBe` formatted
+  it "name the rule of a call, which `as` ends" $
+    case check [ "function inStock (n :: Int32) -> Bool is n > 0 end function"
+               , "type Shelf is a record{count :: (v :: Int32 where inStock v as stocked), kind :: (v :: Maybe Int32 where v != Absent as given)}"
+               , "end type", "function f (d :: ShelfDraft) -> Bool is violationsOfShelf d = [] end function" ] of
+      Left diagnostics -> expectationFailure (concatMap message diagnostics)
+      Right (units, _) -> map contractRuleId (concatMap contractRules (recordContracts (probe units))) `shouldBe` ["count.stocked", "kind.given"]
+  it "draw generated texts from both sides of a disjunction" $ do
+    let Right absent = parseRegex blankText
+        Right shape = parseRegex "[A-Z]{2}[0-9]{6}"
+    take 3 (regexSamples 3 absent) `shouldSatisfy` all (all (\c -> c <= ' ' || c `elem` ("\DEL\x85\xA0" :: String) || c >= '\x1680'))
+    regexMatches absent [] `shouldBe` True
+    regexMatches absent (map fromEnum " \t\0\x3000") `shouldBe` True
+    regexMatches absent (map fromEnum " a ") `shouldBe` False
+    regexMatches shape (map fromEnum "GB123456") `shouldBe` True
+  it "count U+00A0 as present under blank ASCII means absent and as absent under the default" $ do
+    let Right unicode = parseRegex blankText
+        Right ascii = parseRegex asciiText
+    regexMatches unicode (map fromEnum "\xA0") `shouldBe` True
+    regexMatches ascii (map fromEnum "\xA0") `shouldBe` False
+    regexMatches ascii (map fromEnum " \t\0\x1F\DEL") `shouldBe` True
+    regexMatches ascii [] `shouldBe` True
+    take 5 (regexSamples 5 ascii) `shouldSatisfy` all (all (\c -> c <= ' ' || c == '\DEL'))
+    let record variant = [ "type Note is a record{title :: (v :: Text where v is required), body :: (v :: Text where prelude.length v <= 3)}"
+                         , "  " ++ variant, "end type", "function f (d :: NoteDraft) -> Bool is violationsOfNote d = [] end function" ]
+        elaborated variant = case check (record variant) of
+          Left diagnostics -> Left (concatMap message diagnostics)
+          Right (units, _) -> Right ( show [declaration | declaration <- dataTypes (probe units), dataTypeName declaration == "Note"]
+                                    , [contractRuleMessage rule | rule <- concatMap contractRules (recordContracts (probe units)), contractRuleId rule == "title.required"] )
+    case (elaborated "blank ASCII means absent", elaborated "blank means absent") of
+      (Right (asciiShown, asciiMessages), Right (unicodeShown, _)) -> do
+        asciiShown `shouldSatisfy` isInfixOf (show asciiText)
+        asciiShown `shouldSatisfy` (not . isInfixOf (show blankText))
+        unicodeShown `shouldSatisfy` isInfixOf (show blankText)
+        asciiMessages `shouldBe` ["title is required (absent means a Maybe that is Absent, or a text that is empty or holds only spaces and ASCII control characters (U+0000 to U+001F, U+007F))"]
+      other -> expectationFailure (show other)
+    refused (record "blank ASCII means absent\n  blank means absent") "a record says blank means absent once"
+  where
+    blankText = "[" ++ ['\0'] ++ "- \x7F\x85\xA0\x1680\x2000-\x200A\x2028\x2029\x202F\x205F\x3000]*"
+    asciiText = "[" ++ ['\0'] ++ "- \x7F]*"

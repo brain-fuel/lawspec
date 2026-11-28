@@ -587,12 +587,12 @@ scalarCases bits name = map ScalarValue (scalarBoundaries bits name)
 patternHints :: [Definition] -> Quantifier -> [Expr]
 patternHints definitions q =
   [ Expr (scalarType "Text") (Constant (SSequence "Text" (map fromEnum sample))) (GeneratedFrom (binderId (quantifiedBinder q)))
-  | sample <- patternSamples 24 (refinedPatterns definitions q) ]
+  | sample <- alternativeSamples 24 (refinedPatterns definitions q) ]
 
 -- | A few of them, for the boundary cases.
 patternValues :: [Definition] -> Quantifier -> [Value]
 patternValues definitions q =
-  [ScalarValue (SSequence "Text" (map fromEnum sample)) | sample <- patternSamples 4 (refinedPatterns definitions q)]
+  [ScalarValue (SSequence "Text" (map fromEnum sample)) | sample <- alternativeSamples 4 (refinedPatterns definitions q)]
 
 -- | A regex one text must match, and whether the text is matched after its
 -- RFC 822 comments are removed (the rfc822Address format).
@@ -618,23 +618,46 @@ textPattern :: [Int] -> Bool -> [TextPattern]
 textPattern pattern commented = [(regex, commented) | Right regex <- [parseRegex (map toEnum pattern)]]
 
 -- | The regexes a text input must match.
-refinedPatterns :: [Definition] -> Quantifier -> [TextPattern]
+refinedPatterns :: [Definition] -> Quantifier -> [[TextPattern]]
 refinedPatterns definitions q =
-  [ found | binderType (quantifiedBinder q) == scalarType "Text"
-  , found <- nub (concatMap (patterns (3 :: Int) (binderId (quantifiedBinder q))) (quantifiedPredicates q)) ]
+  [ alternative | binderType (quantifiedBinder q) == scalarType "Text"
+  , alternative <- alternatives (map (patterns (3 :: Int) (binderId (quantifiedBinder q))) (quantifiedPredicates q)) ]
   where
     patterns depth current e = case expressionNode e of
-      ShortCircuit And a b -> patterns depth current a ++ patterns depth current b
-      Let _ value body -> patterns depth current value ++ patterns depth current body
-      Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, Expr _ (Local l) _] | l == current -> textPattern pattern False
+      ShortCircuit And a b -> both (patterns depth current a) (patterns depth current b)
+      ShortCircuit Or a b -> either' (patterns depth current a) (patterns depth current b)
+      Let _ value body -> both (patterns depth current value) (patterns depth current body)
+      Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, Expr _ (Local l) _] | l == current -> [textPattern pattern False]
       Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, Expr _ (Helper Rfc822Uncommented [Expr _ (Local l) _]) _]
-        | l == current -> textPattern pattern True
+        | l == current -> [textPattern pattern True]
       -- A call on the input: the callee's body, about its parameter.
       ExternalCall callee [Expr _ (Local l) _] | l == current, depth > 0
         , d : _ <- [d | d <- definitions, declarationId (definitionDeclaration d) == callee]
         , [parameter] <- definitionArguments d ->
           patterns (depth - 1) (binderId parameter) (definitionBody d)
-      _ -> []
+      _ -> unconstrained
+
+-- | Regexes a text must match, as alternatives of which it meets one: a
+-- disjunction (an absent text or a pattern, say) gives one alternative per
+-- side, so generation draws from each. ref:DEC-rule-names-and-absence
+type PatternAlternatives = [[TextPattern]]
+
+unconstrained :: [[a]]
+unconstrained = [[]]
+
+both :: Eq a => [[a]] -> [[a]] -> [[a]]
+both left right = take 16 (nub [a ++ b | a <- left, b <- right])
+
+either' :: Eq a => [[a]] -> [[a]] -> [[a]]
+either' left right = take 16 (nub (left ++ right))
+
+-- | The alternatives of several predicates that all hold.
+alternatives :: Eq a => [[[a]]] -> [[a]]
+alternatives = filter (not . null) . map nub . foldr both unconstrained
+
+-- | Samples of each alternative.
+alternativeSamples :: Int -> [[TextPattern]] -> [String]
+alternativeSamples count = nub . concatMap (patternSamples count)
 
 -- | Boundary values of a data input whose refinement matches one of its
 -- fields against a regex (validPet p, whose body says p.name matches regex
@@ -644,25 +667,26 @@ refinedPatterns definitions q =
 fieldPatternValues :: [Definition] -> Quantifier -> [Value] -> [Value]
 fieldPatternValues definitions q values = nub
   [ DataValue ty tag (take index fields ++ [ScalarValue (SSequence "Text" (map fromEnum sample))] ++ drop (index + 1) fields)
-  | let found = concatMap (patterns (3 :: Int) (binderId (quantifiedBinder q))) (quantifiedPredicates q)
-  , index <- nub (map fst found)
-  , sample <- patternSamples 4 (nub [pattern | (at, pattern) <- found, at == index])
+  | let found = alternatives (map (patterns (3 :: Int) (binderId (quantifiedBinder q))) (quantifiedPredicates q))
+  , index <- nub (map fst (concat found))
+  , sample <- alternativeSamples 4 [nub [pattern | (at, pattern) <- alternative, at == index] | alternative <- found]
   , DataValue ty tag fields <- values, index < length fields
   , ScalarValue (SSequence "Text" _) <- [fields !! index] ]
   where
     patterns depth current e = case expressionNode e of
-      ShortCircuit And a b -> patterns depth current a ++ patterns depth current b
-      Let _ value body -> patterns depth current value ++ patterns depth current body
+      ShortCircuit And a b -> both (patterns depth current a) (patterns depth current b)
+      ShortCircuit Or a b -> either' (patterns depth current a) (patterns depth current b)
+      Let _ value body -> both (patterns depth current value) (patterns depth current body)
       Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, subject]
-        | Just index <- field (unconverted subject) -> [(index, found) | found <- textPattern pattern False]
+        | Just index <- field (unconverted subject) -> [[(index, found) | found <- textPattern pattern False]]
         | Helper Rfc822Uncommented [inner] <- expressionNode (unconverted subject), Just index <- field (unconverted inner) ->
-            [(index, found) | found <- textPattern pattern True]
+            [[(index, found) | found <- textPattern pattern True]]
       -- A call on the input: the callee's body, about its parameter.
       ExternalCall callee [argument] | local argument == Just current, depth > 0
         , d : _ <- [d | d <- definitions, declarationId (definitionDeclaration d) == callee]
         , [parameter] <- definitionArguments d ->
           patterns (depth - 1) (binderId parameter) (definitionBody d)
-      _ -> []
+      _ -> unconstrained
       where
         -- p.name, or the match a backend's plan lowers it to.
         field subject = case expressionNode subject of
@@ -681,18 +705,19 @@ fieldPatternValues definitions q values = nub
 fieldRegexSamples :: Binder -> [Expr] -> [String]
 fieldRegexSamples binder predicates =
   [ sample | binderType binder == scalarType "Text"
-  , sample <- patternSamples 24 (nub (concatMap (patterns [binderId binder]) predicates)) ] ++
+  , sample <- alternativeSamples 24 (alternatives (map (patterns [binderId binder]) predicates)) ] ++
   [ sample | binderType binder == scalarType "Text"
   , sample <- nub (concatMap foldedTextVariants [p | p <- predicates, binderId binder `elem` freeBinders p]) ]
   where
     patterns names e = case expressionNode e of
-      ShortCircuit And a b -> patterns names a ++ patterns names b
+      ShortCircuit And a b -> both (patterns names a) (patterns names b)
+      ShortCircuit Or a b -> either' (patterns names a) (patterns names b)
       Let b value body | aliases names value -> patterns (binderId b : names) body
-      Let _ value body -> patterns names value ++ patterns names body
+      Let _ value body -> both (patterns names value) (patterns names body)
       Helper RegexMatches [Expr _ (Constant (SSequence _ pattern)) _, subject]
-        | aliases names subject -> textPattern pattern False
-        | Helper Rfc822Uncommented [inner] <- expressionNode subject, aliases names inner -> textPattern pattern True
-      _ -> []
+        | aliases names subject -> [textPattern pattern False]
+        | Helper Rfc822Uncommented [inner] <- expressionNode subject, aliases names inner -> [textPattern pattern True]
+      _ -> unconstrained
     aliases names e = case expressionNode e of
       Local l -> l `elem` names
       Convert CheckedArgument _ inner -> aliases names inner

@@ -237,6 +237,7 @@ main = hspec $ do
   SmtInstancesSpec.test_solverUsesInstanceDefinitions
   FormatsSpec.test_formatsAreTheRecordedGrammars
   ContractRulesSpec.test_recordRulesBecomeCheckedValidators
+  ContractRulesSpec.test_namedRulesAndAbsentValues
   PipeTextSpec.test_pipeTextIsDiagnosedWhereItIsWritten
   FunctionParameterSpec.test_definitionsTakeFunctionParameters
   FoldSpec.test_listsFold
