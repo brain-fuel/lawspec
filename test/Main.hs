@@ -17,6 +17,7 @@ import qualified NamedBlocksSpec
 import qualified ParserDiagnosticsSpec
 import qualified CanonicalSpec
 import qualified CaseFoldSpec
+import qualified RestrictionCaseFoldSpec
 import qualified ExactWideningSpec
 import qualified MappingSpec
 import qualified MatchWarningSpec
@@ -184,6 +185,7 @@ main = hspec $ do
   CapabilityScopeSpec.test_capabilityScopes
   CanonicalSpec.test_canonicalAuthoringPreservesIntrinsicGuarantees
   CaseFoldSpec.test_caseFold
+  RestrictionCaseFoldSpec.test_restrictionCaseFold
   ExactWideningSpec.test_exactWidening
   ContextualSpec.test_articlesPreserveOrdinaryNamesAndScope
   RecordIdentitySpec.test_recordIdentitiesPreserveSemantics

@@ -256,7 +256,10 @@ It uses the pinned C and F mappings, including expansions such as `ß` to `ss`.
 It excludes Turkic overrides: `I` becomes `i`, and `İ` becomes `i` followed by
 a combining dot. Unlisted code points retain their value. It adds no Unicode
 normalization or word boundaries. Every target uses the same checked definitions
-and [pinned upstream table](../../../vendor/unicode/README.md).
+and [pinned upstream table](../../../vendor/unicode/README.md). In a record
+field's restriction, the runtime applies its own copy of the same table, on
+the targets listed in
+[calls in a field restriction](../refinements.md#calls-in-a-field-restriction).
 
 `prelude.textContains whole fragment` is a checked Boolean function with the
 haystack first. It supports ordinary partial application:

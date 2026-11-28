@@ -24,6 +24,7 @@ import qualified LawSpec.Core.Validate as CoreValidate
 import LawSpec.Refinement (definitionContractFor)
 import LawSpec.Scalar
 import LawSpec.Common
+import LawSpec.CaseFoldNames (caseFoldCallName,caseFoldIdentity,restrictionCaseFold)
 
 data ProofState = ProofState
   { proofSite :: Int, proofViews :: M.Map C.Id C.Definition, proofRecords :: [C.DataDeclaration] }
@@ -385,6 +386,12 @@ auditCollected context declarations constructors bits unit templates = do
           -- unknown here. ref:DEC-function-parameters
           (S.Var name, arguments) | M.member name scope ->
             T.Opaque "function-parameter" <$> mapM recur arguments
+          -- prelude.caseFold: the atom Core gives it (Total.proofExpression),
+          -- in a definition and in a field restriction alike.
+          -- ref:DEC-restriction-case-fold
+          (S.Var name, [argument]) | M.notMember name scope,
+            name == caseFoldCallName || C.idText (identity name) == caseFoldIdentity ->
+              T.Opaque (C.builtinName C.CaseFold) . pure <$> recur argument
           (S.Var name, arguments) -> do
             let (functions, values) = partition (isFunction . S.expressionType) arguments
             captured <- concat <$> mapM capturedValues functions
@@ -484,6 +491,7 @@ auditCollected context declarations constructors bits unit templates = do
       ("blake3", _, [bytes]) -> pure (T.Opaque "blake3" [bytes])
       ("blake3DeriveKey", _, [context, material]) -> pure (T.Opaque "blake3DeriveKey" [context, material])
       ("rfc822Uncommented", _, [value]) -> pure (T.Opaque "rfc822Uncommented" [value])
+      (_, _, [value]) | name == restrictionCaseFold -> pure (T.Opaque (C.builtinName C.CaseFold) [value])
       -- A text helper the audit evaluates on literals keeps its name, as
       -- the Core lowering keeps it (Total.proofExpression): Written
       -- (prelude.trim " x ") is then decided as Written "x" is.

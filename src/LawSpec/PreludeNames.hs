@@ -10,7 +10,7 @@ import LawSpec.Collections (canonicalCollectionOperations)
 import qualified LawSpec.Collections as Collections
 import qualified LawSpec.Matchers as Matchers
 import qualified LawSpec.Time as Time
-import LawSpec.CaseFoldNames (caseFoldUnit,caseFoldAlias,caseFoldOperation)
+import LawSpec.CaseFoldNames (caseFoldUnit,caseFoldAlias,caseFoldOperation,restrictionCaseFold)
 import LawSpec.Matchers (matcherOperations)
 import qualified LawSpec.ContractRules as Rules
 import LawSpec.Time (timeOperations)
@@ -55,14 +55,14 @@ sequencePreludeHelpers =
   [("octets",C.Octets),("bytesOf",C.BytesOf),("utf8",C.Utf8),("textOf",C.TextOf),("join",C.Join)
   ,("split",C.Split),("trim",C.Trim),("words",C.Words),("lines",C.Lines)
   ,("isUnicodeWhitespace",C.IsUnicodeWhitespace),("trimAsciiControl",C.TrimAsciiControl)
-  ,("rfc822Uncommented",C.Rfc822Uncommented)
+  ,("rfc822Uncommented",C.Rfc822Uncommented),(restrictionCaseFold,C.CaseFold)
   ,("blake3",C.Blake3),("blake3Keyed",C.Blake3Keyed),("blake3DeriveKey",C.Blake3DeriveKey)]
 
 preludeValueName :: String -> Bool
 preludeValueName name = isNumeric name || name `elem` publicPreludeNames
 
 publicPreludeNames :: [String]
-publicPreludeNames = map fst simplePreludeHelpers ++ map fst sequencePreludeHelpers ++
+publicPreludeNames = map fst simplePreludeHelpers ++ filter (/= restrictionCaseFold) (map fst sequencePreludeHelpers) ++
       map fst canonicalCollectionOperations ++ map fst matcherOperations ++ map fst Rules.ruleOperations ++ map fst timeOperations ++ railwayNames ++
       ["any","all","filter","foldLeft","foldRight","concat","member","contains","startsWith","endsWith","regexMatches","within","messageContains","recorded","caseFold","textContains"
       ,"toList","size","isEmpty","quot","rem","pow","wrapping","saturating","bounded"

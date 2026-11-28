@@ -22,6 +22,7 @@ import qualified LawSpec.Core as Core
 import LawSpec.Core.Types (builtinDataDeclarations, makeRegistry)
 import LawSpec.Core.Total (safeConversionTypes)
 import qualified LawSpec.SourceContext as Source
+import LawSpec.CaseFoldNames (restrictionCaseFold)
 
 -- | Givens are branch-local facts about rigid type variables: matching a GADT
 -- constructor that refines `a` to Int32 makes @a resolve to Int32 there.
@@ -948,7 +949,7 @@ builtin env n args
       checkExpr env (Named "Text") sep
       checkExpr env (Named "Text") text
       pure (Applied "List" (Named "Text"))
-  | n `elem` ["trim","trimAsciiControl","rfc822Uncommented"], [text] <- args = checkExpr env (Named "Text") text >> pure (Named "Text")
+  | n `elem` ["trim","trimAsciiControl","rfc822Uncommented",restrictionCaseFold], [text] <- args = checkExpr env (Named "Text") text >> pure (Named "Text")
   | n == "blake3", [bytes] <- args = checkExpr env (Named "Bytes") bytes >> pure (Named "Bytes")
   | n == "blake3Keyed", [key,bytes] <- args = checkExpr env (Named "Bytes") key >> checkExpr env (Named "Bytes") bytes >> pure (Named "Bytes")
   | n == "blake3DeriveKey", [context,material] <- args = checkExpr env (Named "Text") context >> checkExpr env (Named "Bytes") material >> pure (Named "Bytes")
@@ -1252,7 +1253,7 @@ fixedSignatures =
   , ("prelude.split", [Named "Text", Named "Text"]), ("prelude.trim", [Named "Text"])
   , ("prelude.isUnicodeWhitespace", [Named "Text"]), ("prelude.trimAsciiControl", [Named "Text"])
   , ("prelude.words", [Named "Text"]), ("prelude.lines", [Named "Text"])
-  , ("prelude.rfc822Uncommented", [Named "Text"])
+  , ("prelude.rfc822Uncommented", [Named "Text"]), ("prelude." ++ restrictionCaseFold, [Named "Text"])
   , ("prelude.blake3", [Named "Bytes"]), ("prelude.blake3Keyed", [Named "Bytes", Named "Bytes"])
   , ("prelude.blake3DeriveKey", [Named "Text", Named "Bytes"]) ]
 

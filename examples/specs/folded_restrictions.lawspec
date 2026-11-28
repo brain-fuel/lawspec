@@ -1,0 +1,66 @@
+unit example.parcels
+
+-- A field restriction may fold case and trim. A carrier is one of three,
+-- ignoring case and the ASCII controls around it; a reference is short once
+-- its white space is trimmed, through a helper over prelude.length. The
+-- validator, the record's checks on every target that runs this suite, and
+-- its generators agree on what each accepts. ref:DEC-restriction-case-fold
+
+function knownCarrier (v :: Text) -> Bool is
+  prelude.caseFold (prelude.trimAsciiControl v) in ["dhl", "ups", "gls"]
+end function
+
+function mainDepot (v :: Text) -> Bool is prelude.caseFold v = "strasse"
+end function
+
+function atMost (v :: Text) (n :: Integer) -> Bool is prelude.length v <= n
+end function
+
+function shortReference (v :: Text) -> Bool is atMost (prelude.trim v) 8
+end function
+
+type Shipment is a record{
+  carrier :: (v :: Text where knownCarrier v),
+  depot :: (v :: Text where mainDepot v),
+  reference :: (v :: Text where shortReference v),
+  weight :: (v :: Int32 where 1 <= v && v <= 30)}
+end type
+
+function sample (u :: Unit) -> ShipmentDraft is
+  ShipmentDraft record{carrier = " DHL\t", depot = "Straße", reference = " P-1234 ", weight = 3}
+end function
+
+law "|a carrier is matched ignoring case and surrounding controls| is
+  definition :
+    violationsOfShipment (sample ()) = []
+    and violationsOfShipment (sample () with carrier = "\0ups\31") = []
+    and violationsOfShipment (sample () with carrier = "Gls") = []
+  end definition
+end law
+
+law "|each broken rule is named| is
+  definition :
+    validateShipment (sample () with carrier = "fedex") fails with carrier.knownCarrier
+    and validateShipment (sample () with carrier = "d h l") fails with carrier.knownCarrier
+    and validateShipment (sample () with depot = "strase") fails with depot.mainDepot
+    and validateShipment (sample () with reference = "P-123456789") fails with reference.shortReference
+    and validateShipment (sample () with weight = 31) fails with weight.max
+  end definition
+end law
+
+law "|every shipment keeps its restrictions| is
+  definition :
+    for all (s :: Shipment) =>
+      knownCarrier s.carrier && mainDepot s.depot && shortReference s.reference
+    end for all
+  end definition
+end law
+
+law "|a folded carrier is a member| is
+  definition :
+    for all (s :: Shipment) =>
+      prelude.caseFold (prelude.trimAsciiControl s.carrier) in ["dhl", "ups", "gls"]
+    end for all
+  end definition
+end law
+end unit

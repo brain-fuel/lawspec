@@ -499,6 +499,57 @@ predicates, and searches combinations of field boundaries and contract literals
 for larger domains. The searches have finite budgets. Exhausting one reports
 that no witness was found; it never declares the domain empty.
 
+### Calls in a field restriction
+
+A runtime checks a field's restriction wherever a value is built, with no
+definitions in scope. A call in a restriction is therefore unfolded into the
+callee's body, its arguments bound first, as deep as the calls go. A field
+restriction may call:
+
+- built-in helpers, including `prelude.length`, `prelude.trim`,
+  `prelude.trimAsciiControl`, `prelude.isUnicodeWhitespace`, the text
+  matchers and the formats;
+- `prelude.caseFold`, which every target's runtime applies from its own copy
+  of the case-fold table;
+- the unit's own definitions that are not recursive, and the definitions they
+  call, under the same rule.
+
+A recursive definition is refused (`the restriction on field f calls g, which
+is recursive`): state the restriction on a function parameter instead, where
+any checked definition may be called.
+
+A one-of ignoring case after trimming is the usual shape:
+
+```lawspec
+unit guide.carriers
+
+function knownCarrier (v :: Text) -> Bool is
+  prelude.caseFold (prelude.trimAsciiControl v) in ["dhl", "ups", "gls"]
+end function
+
+function atMost (v :: Text) (n :: Integer) -> Bool is prelude.length v <= n
+end function
+
+type Shipment is a record{
+  carrier :: (v :: Text where knownCarrier v),
+  reference :: (v :: Text where atMost (prelude.trim v) 8)}
+end type
+end unit
+```
+
+In a restriction, `prelude.caseFold` is the runtime's own fold, applied from a
+copy of the same Unicode 17.0.0 table that the `lawspec.text` unit's
+definition uses. The totality audit treats the two as one function. When a
+validator checks `knownCarrier` and then builds a `Shipment`, the check proves
+the restriction.
+
+Generators build such a field instead of filtering random text. When a
+restriction folds case or trims, each text literal in it is also tried in
+upper case, capitalised, and surrounded by the characters that the trim
+removes (`"DHL"`, `" Ups\t"`, `"\0gls\31"`). These are hints. Every candidate is
+still checked against the whole restriction. A restriction no hint satisfies
+falls back to the bounded search and sampling above.
+
 ## Target generation limits
 
 Each framework applies the limits in its own way:
