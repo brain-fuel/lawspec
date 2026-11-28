@@ -225,10 +225,20 @@ bare e = case e of
         | otherwise -> D.nest (length name + 1) (operand x)
     -- An expression after a keyword: an application's arguments are
     -- indented from the line, anything else from where it starts.
+    -- An operator chain keeps its operators indented from the line and
+    -- lays its first operand out from where it starts, as ormolu does: a
+    -- bracketed first operand closes under its opening, not at the
+    -- keyword's column, where a do block would read a new statement.
     from width x = case x of
       App _ _ -> expression x
+      Op name (first : rest) | not (isDollar name), not (null rest) ->
+        node x (leading first <> D.nest 2 (mconcat [D.softline <> text (name ++ " ") <> after name y | y <- rest]))
       Op _ _ -> expression x
       _ -> D.nest width (expression x)
+      where
+        leading first = case first of
+          App _ _ -> operand first
+          _ -> D.nest width (operand first)
     bracketing x = case x of
       List _ -> True
       Tuple _ -> True

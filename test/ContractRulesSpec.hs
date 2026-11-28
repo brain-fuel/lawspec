@@ -7,7 +7,9 @@ import qualified Data.Aeson.Key as K
 import qualified Data.Aeson.KeyMap as KM
 import Control.Monad (forM_)
 import Data.Foldable (toList)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort)
+import Control.Exception (evaluate)
+import Data.List (intercalate, isInfixOf, isPrefixOf, isSuffixOf, sort)
+import System.CPUTime (getCPUTime)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.Text as T
@@ -90,6 +92,55 @@ diagnosed target body = case decode (dispatch (encode (object
       Just (String content) -> T.unpack content
       _ -> ""
 
+-- | A record of the given number of restricted fields, cycling through
+-- length bounds, a charset, memberships, integer ranges, formats; with
+-- three rules over pairs of fields once it is wide enough to hold them, a
+-- validator returning the ordered rule ids, and examples.
+wideRecord :: Int -> [String]
+wideRecord width =
+  [ "type Parcel is a record{" ]
+  ++ [ "  " ++ name ++ " :: (" ++ restriction ++ ")" ++ (if index == width then "}" else ",")
+     | (index, (name, restriction, _)) <- zip [1 ..] fields ]
+  ++ [ "  rule " ++ rule ++ " is " ++ condition | (rule, condition, _) <- rules ]
+  ++ [ "end type"
+     , "function validate (d :: ParcelDraft) -> List Text is prelude.violatedRules (violationsOfParcel d)"
+     , "end function"
+     , "function sample (u :: Unit) -> ParcelDraft is"
+     , "  ParcelDraft record{" ++ intercalate ", " [name ++ " = " ++ value | (name, _, value) <- fields] ++ "}"
+     , "end function"
+     , "law \"|the sample is valid| is definition: validate (sample ()) = [] end definition end law"
+     , "law \"|broken rules are reported in field order| is"
+     , "  definition: validate (sample () with countryCode = \"gb\", weightGrams = 0) = [\"weightGrams.min\", \"countryCode.charset\"]"
+     , "  end definition"
+     , "end law" ]
+  ++ concat [ [ "law \"|" ++ rule ++ " is enforced| is"
+              , "  definition: validateParcel (sample () with " ++ breaking ++ ") fails with " ++ rule
+              , "  end definition"
+              , "end law" ] | (rule, _, breaking) <- rules ]
+  where
+    fields = [ (name ++ (if round' == 0 then "" else show round'), restriction, value)
+             | (position, (name, restriction, value)) <- take width (zip [0 :: Int ..] (cycle catalogue))
+             , let round' = position `div` length catalogue ]
+    names = [name | (name, _, _) <- fields]
+    rules =
+      [ ("depotForExpress", "serviceLevel != \"EXPRESS\" || depotCode != \"\"", "depotCode = \"\"") | all (`elem` names) ["serviceLevel", "depotCode"] ]
+      ++ [ ("phoneForEvening", "deliveryWindow != \"evening\" || phone != \"\"", "deliveryWindow = \"evening\", phone = \"\"") | all (`elem` names) ["deliveryWindow", "phone"] ]
+      ++ [ ("trackedNeedsValue", "trackingCode == \"\" || declaredValue >= 100", "declaredValue = 50") | all (`elem` names) ["trackingCode", "declaredValue"] ]
+    catalogue =
+      [ ("shipmentId", "v :: Text where v matches format uuid", "\"123e4567-e89b-12d3-a456-426614174000\"")
+      , ("senderName", "v :: Text where prelude.length v >= 1 && prelude.length v <= 40", "\"Ann\"")
+      , ("recipientName", "v :: Text where prelude.length v >= 1 && prelude.length v <= 60", "\"Lee\"")
+      , ("contactEmail", "v :: Text where v matches format email", "\"ann@example.org\"")
+      , ("serviceLevel", "v :: Text where v in [\"EXPRESS\", \"STANDARD\", \"ECONOMY\"]", "\"EXPRESS\"")
+      , ("trackingCode", "v :: Text where v matches regex \"[A-Z0-9]{0,12}\" as charset", "\"TRK123\"")
+      , ("weightGrams", "v :: Int32 where 1 <= v && v <= 30000", "1200")
+      , ("countryCode", "v :: Text where v matches regex \"[A-Z]{2}\" as charset && prelude.length v == 2", "\"GB\"")
+      , ("phone", "v :: Text where v matches regex \"[0-9+ ]{0,20}\" as charset", "\"+44 20 7946 0000\"")
+      , ("deliveryWindow", "v :: Text where v in [\"morning\", \"afternoon\", \"evening\", \"any\"]", "\"any\"")
+      , ("declaredValue", "v :: Int32 where 0 <= v && v <= 1000", "500")
+      , ("postcode", "v :: Text where prelude.length v <= 10 && v matches regex \"[A-Z0-9 ]*\" as charset", "\"EC1A 1BB\"")
+      , ("depotCode", "v :: Text where v matches regex \"[A-Z]{0,3}[0-9]{0,6}\" as charset", "\"ABC123\"") ]
+
 account :: [String]
 account =
   [ "function validName (name :: Text) -> Bool is name matches regex \"[A-Z][a-z]{0,9}\""
@@ -170,6 +221,32 @@ test_recordRulesBecomeCheckedValidators = describe "record rules" $ do
         map contractGenerated (recordContracts (probe units)) `shouldBe` [False]
         map dataTypeName (dataTypes (probe units)) `shouldBe` ["Account"]
         map lawName (laws (probe units)) `shouldBe` []
+  -- Each field's restriction is its own obligation, so the audit of a
+  -- validator grows with the record's width instead of giving up at about
+  -- nine restricted fields. ref:DEC-independent-refinement-obligations
+  forM_ [9, 13, 40] $ \width ->
+    it ("check a validator of a record of " ++ show width ++ " restricted fields") $
+      case check (wideRecord width) of
+        Left diagnostics -> expectationFailure (concatMap message diagnostics)
+        Right (units, _) -> do
+          let [contract] = recordContracts (probe units)
+          length [rule | rule <- contractRules contract, contractRuleField rule /= Nothing]
+            `shouldSatisfy` (>= width)
+          map fst (functions (probe units)) `shouldSatisfy` elem "validateParcel"
+  it "check a validator of 40 restricted fields quickly" $ do
+    started <- getCPUTime
+    verdict <- evaluate (either (Left . concatMap message) (const (Right ())) (check (wideRecord 40)))
+    finished <- getCPUTime
+    verdict `shouldBe` Right ()
+    -- Before the split this width multiplied every field's alternatives
+    -- together; the bound is generous against slow machines and still far
+    -- below the exponential cost.
+    (fromIntegral (finished - started) / 1e12 :: Double) `shouldSatisfy` (< 20)
+  it "name the field whose refinement a construction cannot prove" $
+    refused
+      [ "type Pair is a record{low :: Int32, high :: (v :: Int32 where v > 0)}", "end type"
+      , "function pair (n :: Int32) -> Pair is Pair record{low = n, high = n} end function" ]
+      "constructor field refinement could not be proved: probe.rules::type::Pair::Pair, field high"
   it "refuse a whole-record rule that no example breaks" $
     refused (account ++ ["function f (d :: AccountDraft) -> Bool is violationsOfAccount d = [] end function"])
       "give an example that ends `fails with vatForPro`"

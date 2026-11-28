@@ -1252,6 +1252,13 @@ targetSteps target =
   -- is declared unchecked there. ref:DEC-masking
   [ step (target ++ "-" ++ suite) (acceptance [suite, target])
   | suite <- ["contracts-validation", "contracts-masking"] ] ++
+  -- A record of fourteen restricted fields and three rules, past the width
+  -- at which the audit once ran out of proof work. On Rust, F#, C# and Swift
+  -- its generated tests exceed the compact-code budget, a limit of test
+  -- generation this suite does not change, so it is not run there yet.
+  -- ref:DEC-independent-refinement-obligations
+  [ step (target ++ "-contracts-wide") (acceptance ["contracts-wide", target])
+  | target `notElem` ["rust", "fsharp", "csharp", "swift"] ] ++
   -- The strict address format has its comment pass on these four targets
   -- only, so the suite that uses it is refused elsewhere.
   [ step (target ++ "-contracts-primitives") (acceptance ["contracts-primitives", target])

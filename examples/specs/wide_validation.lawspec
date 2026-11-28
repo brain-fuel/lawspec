@@ -1,0 +1,63 @@
+unit example.shipments
+
+-- A wide record: fourteen restricted fields and three rules of the whole
+-- record. Each field's restriction is proved on its own, so the generated
+-- validator checks however many fields the record has.
+-- ref:DEC-independent-refinement-obligations
+
+type Parcel is a record{
+  shipmentId :: (v :: Text where v matches format uuid),
+  senderName :: (v :: Text where prelude.length v >= 1 && prelude.length v <= 40),
+  recipientName :: (v :: Text where prelude.length v >= 1 && prelude.length v <= 60),
+  contactEmail :: (v :: Text where v matches format email),
+  serviceLevel :: (v :: Text where v in ["express", "standard", "economy"]),
+  trackingCode :: (v :: Text where v matches regex "[A-Z0-9]{0,12}" as charset),
+  weightGrams :: (v :: Int32 where 1 <= v && v <= 30000),
+  countryCode :: (v :: Text where v matches regex "[A-Z]{2}" as charset),
+  phone :: (v :: Text where v matches regex "[0-9+ ]{0,20}" as charset),
+  deliveryWindow :: (v :: Text where v in ["morning", "afternoon", "evening", "any"]),
+  declaredValue :: (v :: Int32 where 0 <= v && v <= 100000),
+  postcode :: (v :: Text where prelude.length v >= 5 && prelude.length v <= 10),
+  depotCode :: (v :: Text where v matches regex "[A-Z]{0,3}[0-9]{0,6}" as charset),
+  parcelCount :: (v :: Int32 where 1 <= v && v <= 99)}
+  rule depotForExpress is serviceLevel != "express" || depotCode != ""
+  rule phoneForEvening is deliveryWindow != "evening" || phone != ""
+  rule trackedWhenValuable is declaredValue < 50000 || trackingCode != ""
+end type
+
+-- The ids of the rules a draft breaks, in declaration order.
+function brokenRules (draft :: ParcelDraft) -> List Text is
+  prelude.violatedRules (violationsOfParcel draft)
+end function
+
+function parcel (u :: Unit) -> ParcelDraft is
+  ParcelDraft record{shipmentId = "123e4567-e89b-12d3-a456-426614174000",
+    senderName = "Ann Lee", recipientName = "Bo Chen",
+    contactEmail = "bo@example.org", serviceLevel = "express",
+    trackingCode = "TRK123", weightGrams = 1200, countryCode = "GB",
+    phone = "+44 20 7946 0000", deliveryWindow = "evening",
+    declaredValue = 2500, postcode = "EC1A 1BB", depotCode = "LON12",
+    parcelCount = 1}
+end function
+
+law "|a valid parcel passes| is
+  definition :
+    brokenRules (parcel ()) = []
+  end definition
+end law
+
+law "|each rule of the whole record is enforced| is
+  definition :
+    validateParcel (parcel () with depotCode = "") fails with depotForExpress
+    and validateParcel (parcel () with phone = "") fails with phoneForEvening
+    and validateParcel (parcel () with declaredValue = 60000, trackingCode = "") fails with trackedWhenValuable
+  end definition
+end law
+
+law "|every broken rule is reported, in order| is
+  definition :
+    brokenRules (parcel () with parcelCount = 0, countryCode = "gb", serviceLevel = "overnight", weightGrams = 40000)
+      = ["serviceLevel.oneOf", "weightGrams.max", "countryCode.charset", "parcelCount.min"]
+  end definition
+end law
+end unit

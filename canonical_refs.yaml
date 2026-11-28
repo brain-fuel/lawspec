@@ -1287,3 +1287,11 @@ dafny-prelude:
   kind: code
   title: "Dafny, DafnyPrelude.bpl: HandleType and the ApplyN, RequiresN, ReadsN functions"
   locator: https://github.com/dafny-lang/dafny/blob/master/Source/DafnyCore/DafnyPrelude.bpl
+why3-split-goal:
+  kind: documentation
+  title: "Why3 manual: transformations, split_goal (conjunctive goals become separate subgoals)"
+  locator: https://www.why3.org/doc/technical.html#why3:transform-split_goal
+nelson-oppen-cooperating-procedures:
+  kind: paper
+  title: Greg Nelson and Derek C. Oppen, Simplification by Cooperating Decision Procedures, ACM TOPLAS 1(2), 1979
+  locator: https://doi.org/10.1145/357073.357079

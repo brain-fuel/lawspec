@@ -7,7 +7,7 @@ import LawSpec.IndexTerm (IndexGuard(..), IndexRelation(..), IndexTerm(..), Inde
 import Control.Monad (unless, when, forM_, foldM, forM)
 import Control.Monad.State.Strict (State, evalState, get, put)
 import Data.Graph (SCC(..), stronglyConnComp)
-import Data.List (isPrefixOf, nub, sortOn, stripPrefix)
+import Data.List (intercalate, isPrefixOf, nub, sortOn, stripPrefix)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import LawSpec.Common
@@ -515,14 +515,25 @@ walk signatures contracts self provenance facts expression = case expression of
     forM_ (M.lookup tag (constructorContracts facts)) $ \contract -> do
       unless (length fields == length (constructorParameters contract))
         (Left "constructor contract arity mismatch")
-      _ <- foldM (\known condition -> do
+      -- Each condition is its own obligation, proved from what is known and
+      -- the conditions before it; the prover splits that into independent
+      -- sub-problems, so a field's other fields cost it nothing and a wide
+      -- record costs linearly in its fields.
+      -- ref:DEC-independent-refinement-obligations
+      _ <- foldM (\known (stated, condition) -> do
+        let subject = idText tag ++ constructorSubject contract stated
         -- What is known may settle the restriction the other way (a literal
         -- that breaks it): that is a refusal of the value, not a missing proof.
         unless (provesResult signatures contracts provenance known condition)
           (Left (if provesResult signatures contracts provenance known (Negated condition)
-            then "constructor field refinement does not hold for the value given: " ++ idText tag
-            else "constructor field refinement could not be proved: " ++ idText tag))
-        pure (assume True condition known)) facts (instantiateConstructor contract fields)
+            then "constructor field refinement does not hold for the value given: " ++ subject
+            else if exhaustsProofBudget known condition
+              then "constructor field refinement ran out of proof work before it was decided: " ++ subject
+                ++ " (each independent obligation may take " ++ show R.proofBudget
+                ++ " steps; this one joins too many alternatives over the same fields, so split the condition into rules over fewer fields)"
+            else "constructor field refinement could not be proved: " ++ subject))
+        pure (assume True condition known)) facts
+          (zip (constructorConditions contract) (instantiateConstructor contract fields))
       pure ()
     pure (nested ++ indexCalls)
   LetCall result callee arguments body -> do
@@ -881,6 +892,24 @@ provesResult signatures contracts scope facts expression =
         in provesResult signatures contracts local (elementFacts known list fresh) renamed
       _ -> entails known value
 
+-- | The fields a stated constructor condition reads, for a diagnostic: the
+-- fields' names (a binder's identity ends with its name).
+constructorSubject :: ProofConstructorContract -> Proof -> String
+constructorSubject contract stated =
+  case [fieldName parameter | parameter <- constructorParameters contract, parameter `elem` freeVariables stated] of
+    [] -> ""
+    [name] -> ", field " ++ name
+    several -> ", fields " ++ intercalate ", " several
+  where
+    fieldName parameter = lastSegment (idText parameter)
+    lastSegment text = case breakOn text of
+      (_, Just rest) -> lastSegment rest
+      (name, Nothing) -> name
+    breakOn text = case text of
+      ':' : ':' : rest -> ("", Just rest)
+      c : rest -> let (name, after) = breakOn rest in (c : name, after)
+      [] -> ("", Nothing)
+
 instantiateConstructor :: ProofConstructorContract -> [Proof] -> [Proof]
 instantiateConstructor contract fields =
   map (substituteProof (M.fromList (zip (constructorParameters contract) fields)))
@@ -1200,9 +1229,17 @@ entails initial expression
     IsPresent value -> knownPresent facts value
     Logical And a b -> entails facts a && entails facts b
     _ -> case predicate expression of
-      Just condition -> R.prove 10000 (constraints (foldl (flip (assumeOnce True)) facts (derivedFacts facts expression))) condition == R.Proven
+      Just condition -> R.prove R.proofBudget (constraints (foldl (flip (assumeOnce True)) facts (derivedFacts facts expression))) condition == R.Proven
       Nothing -> False
 
+  where facts = projectionPayloadFacts initial expression
+
+-- | Whether the arithmetic proof of an expression ran out of work, as entails
+-- would attempt it; a diagnostic tells that apart from a finished search.
+exhaustsProofBudget :: Facts -> Proof -> Bool
+exhaustsProofBudget initial expression = case predicate expression of
+  Just condition -> R.prove R.proofBudget (constraints (foldl (flip (assumeOnce True)) facts (derivedFacts facts expression))) condition == R.Exhausted
+  Nothing -> False
   where facts = projectionPayloadFacts initial expression
 
 -- | Facts that hold of the terms an expression mentions, whatever it asserts:
@@ -1239,7 +1276,7 @@ derivedFacts facts expression = concatMap guarantee (nub calls') ++ concatMap un
     remainderBounds (a, b) =
       let r = Division False Remainder a b
           -- Only what is already known, so nested remainders stay cheap.
-          holds op x y = maybe False (\c -> R.prove 10000 (constraints facts) c == R.Proven) (predicate (ExactComparison op x y))
+          holds op x y = maybe False (\c -> R.prove R.proofBudget (constraints facts) c == R.Proven) (predicate (ExactComparison op x y))
           minus x n = ExactArithmetic Subtract x (integer n)
           plus x n = ExactArithmetic Add x (integer n)
           negative x = ExactArithmetic Subtract (integer 0) x

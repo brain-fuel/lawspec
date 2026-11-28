@@ -538,7 +538,8 @@ cexpr env scope e = case expressionNode e of
       else do
         t <- fresh "logic"
         pure (sa ++ [D.text ("var " ++ t ++ " bool"),
-          D.text "if " <> (if op == And then xa else D.text "!" <> paren xa) <> D.text " " <>
+          -- gofmt drops the parentheses around a whole if condition.
+          D.text "if " <> (if op == And then E.condition xa else D.text "!" <> paren xa) <> D.text " " <>
             block (sb ++ [D.text (t ++ " = ") <> xb]) <>
             D.text " else " <> block [D.text (t ++ " = " ++ (if op == And then "false" else "true"))]], D.text t)
   Unary Not a -> do

@@ -75,11 +75,38 @@ test_refinementImplicationIsDecidedExactly = describe "exact refinement implicat
     check [Compare LessThan x zero, Compare AtLeast x zero] (Truth False) `shouldBe` Proven
     check [Truth False] (Atom (Id "anything")) `shouldBe` Proven
     check [] (Truth False) `shouldBe` Unknown
-  it "returns unknown when work is exhausted" $ do
-    prove 0 [] (Truth True) `shouldBe` Unknown
+  it "says when work is exhausted" $ do
+    prove 0 [] (Truth True) `shouldBe` Exhausted
+    -- Twenty two-way choices over one shared variable are one problem of
+    -- 2^20 alternatives: more work than the budget allows.
+    let linked = [Any [Atom (Id ("a" ++ show i)), Compare AtLeast x (constant (fromIntegral i))] | i <- [1..20 :: Int]]
+    prove 100 linked (Atom (Id "missing")) `shouldBe` Exhausted
+    prove 1 [Compare EqualTo x zero] (Compare EqualTo x zero) `shouldBe` Exhausted
+  -- ref:DEC-independent-refinement-obligations
+  it "decides independent groups of assumptions separately" $ do
+    -- Twenty independent two-way choices multiply to 2^20 alternatives if
+    -- normalized together; split by the names they share, each is tiny.
     let choices = All [Any [Atom (Id ("a" ++ show i)), Atom (Id ("b" ++ show i))] | i <- [1..20 :: Int]]
+        positive = Compare GreaterThan x zero
     prove 100 [choices] (Atom (Id "missing")) `shouldBe` Unknown
-    prove 1 [Compare EqualTo x zero] (Compare EqualTo x zero) `shouldBe` Unknown
+    prove 1000 [choices, positive] (Compare NotEqualTo x zero) `shouldBe` Proven
+    -- A contradiction among assumptions unrelated to the goal still proves it.
+    prove 1000 [choices, Compare LessThan y zero, Compare AtLeast y zero] (Atom (Id "missing")) `shouldBe` Proven
+    -- A conjunctive goal is proved one conjunct at a time, each from its group.
+    prove 1000 [choices, positive, Compare AtMost y zero]
+      (All [Compare NotEqualTo x zero, Compare LessThan y (constant 1)]) `shouldBe` Proven
+    prove 1000 [choices, positive] (All [Compare NotEqualTo x zero, Compare LessThan y (constant 1)]) `shouldBe` Unknown
+    -- A disjunction assumed many times over is one assumption.
+    let member = Any [Compare EqualTo x (constant (fromIntegral i)) | i <- [1..3 :: Int]]
+    prove 100 (replicate 12 member) (Compare AtLeast x (constant 1)) `shouldBe` Proven
+    -- Names shared through an assumption join groups: the goal needs both.
+    prove 1000 [Compare AtMost x y, Compare LessThan y zero] (Compare LessThan x zero) `shouldBe` Proven
+    -- Grouping keeps the goal's groups first and loses no part.
+    let groups = independentProblems [Compare AtMost x y, Atom (Id "a"), Compare LessThan y zero, Truth False]
+          [Compare AtLeast x zero]
+    head groups `shouldMatchList` [Compare AtLeast x zero, Compare AtMost x y, Compare LessThan y zero]
+    concat groups `shouldMatchList` [Compare AtLeast x zero, Compare AtMost x y, Atom (Id "a"), Compare LessThan y zero, Truth False]
+    length groups `shouldBe` 3
   it "does not assume rational variables are integers" $ do
     check [Compare AtLeast x zero, Compare LessThan x (constant 1)]
       (Compare EqualTo x zero) `shouldBe` Unknown

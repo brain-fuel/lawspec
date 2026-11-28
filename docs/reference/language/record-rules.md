@@ -100,9 +100,12 @@ text, integer or Boolean field ends `, but was <value>`.
 that rule. `prelude.violatedRules vs` gives the ids of a list of violations.
 
 These are ordinary checked definitions, compiled for every target like the
-unit's own. `validateR` builds `R` under one condition per rule, so the
+unit's own. `validateR` builds `R` only when every rule holds, so the
 totality audit proves that the record it returns meets every restriction; a
 validator that could let a broken value through is rejected at compile time.
+The audit proves each restriction on its own, so a record may have as many
+restricted fields as it needs
+([constructor field contracts](../refinements.md#constructor-field-contracts)).
 
 ## Generated laws
 

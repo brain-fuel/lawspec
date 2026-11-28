@@ -14,6 +14,22 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `make canon-diff` (or `lawspec-dev canon check --base <rev>`, `--staged`,
   `--unstaged`) reports only the findings on what changed.
 
+### Fixed
+
+- `lawspec check` refused a record with more than about nine restricted
+  fields with `constructor field refinement could not be proved`, though each
+  field passed alone. The prover multiplied the alternatives of every field's
+  restriction into one problem and ran out of its work budget. It now proves
+  each field's restriction from the facts that concern that field, so the work
+  grows with the record's width instead of multiplying: a record of 40
+  restricted fields and three rules, with its validator, checks. A
+  generated validator also tests all its rules in one balanced condition, so
+  its code no longer nests one level per rule, which broke the Java format
+  check past about fifteen rules. Go and Haskell code generated for such a
+  record is laid out as gofmt and ormolu lay it out. A refusal now names the
+  fields (`..., field high`). A proof that really runs out of work says so:
+  `ran out of proof work before it was decided`.
+
 ## [0.36.4] - 2026-11-24
 
 ### Fixed

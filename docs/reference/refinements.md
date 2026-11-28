@@ -475,6 +475,18 @@ checked too. Every target enforces field contracts in its generated runtime
 checks and native generators. The constraints appear in the evidence as
 `construction` obligations.
 
+Each field predicate is its own obligation. The prover decides an obligation
+from the facts that share a name with it, through the field's own value or a
+condition over several fields. Facts about other fields do not count, so a
+record's width does not limit what can be proved. The search for one
+obligation may take 10000 steps. A construction whose predicate needs more
+is refused with `constructor field refinement ran out of proof work before
+it was decided`. That happens only when one condition joins many
+alternatives over the same fields; split it into conditions over fewer
+fields. Every such refusal names the constructor and the fields the predicate
+reads, for example `constructor field refinement could not be proved:
+guide.gap::type::Gap::Gap, field second`.
+
 Test planning filters finite constructor domains through their field
 predicates, and searches combinations of field boundaries and contract literals
 for larger domains. The searches have finite budgets. Exhausting one reports

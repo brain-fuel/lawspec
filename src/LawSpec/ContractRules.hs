@@ -596,9 +596,21 @@ generate keyed unit definitions declaration rules masks = do
         (ConstructLit "Nil" []) (zip [1 :: Int ..] rules))) range
     validator = FunctionDefinition (validatorName record) [(draft, Named (draftName record))]
       (Application "Either" [violationType, Named record]) []
-      (withFields draft (foldr (\rule rest -> select (unfolded definitions (rulePredicate rule)) rest
-          (ConstructLit "Left" [call (violationsName record) [Var draft]]))
-        (ConstructLit "Right" [ConstructLit record (map Var labels)]) rules)) range
+      -- One condition, the conjunction of every rule, rather than one
+      -- conditional per rule: the audit assumes each conjunct alike. The
+      -- conjunction is a balanced tree, evaluated left to right as a chain
+      -- would be, so generated code nests by the logarithm of the number of
+      -- rules (a nesting per rule broke the Java formatter's line limit past
+      -- about fifteen rules). ref:DEC-independent-refinement-obligations
+      (withFields draft (case map (unfolded definitions . rulePredicate) rules of
+          [] -> valid
+          conditions -> select (balanced conditions) valid
+            (ConstructLit "Left" [call (violationsName record) [Var draft]]))) range
+    valid = ConstructLit "Right" [ConstructLit record (map Var labels)]
+    balanced conditions = case conditions of
+      [condition] -> condition
+      _ -> let (left, right) = splitAt (length conditions `div` 2) conditions
+           in Binary "&&" (balanced left) (balanced right)
     law title description proposition = Law (record ++ " " ++ title) [] [] proposition description
       "LawSpec generates the validator; this law checks every target runs it as specified" [] [] start [] emptyLawMetadata
     passes = law "passes its own validator" ("every " ++ record ++ " is what " ++ validatorName record ++ " gives for its draft")

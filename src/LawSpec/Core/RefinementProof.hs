@@ -4,9 +4,12 @@
 module LawSpec.Core.RefinementProof
   ( Linear, constant, variable, plus, scale, evaluateLinear
   , Relation(..), Predicate(..), Verdict(..), prove, evaluatePredicate
+  , proofBudget, independentProblems
   ) where
 
 import qualified Data.Map.Strict as M
+import qualified Data.Set as S
+import Data.Graph (flattenSCC, stronglyConnComp)
 import Data.List (nub, minimumBy)
 import Data.Ord (comparing)
 import Control.Monad.State.Strict
@@ -59,8 +62,18 @@ data Predicate
   | Any [Predicate]
   deriving (Eq, Ord, Show)
 
--- | Unknown is not a counterexample: it includes exhausted proof work budgets.
-data Verdict = Proven | Unknown deriving (Eq, Show)
+-- | Neither Unknown nor Exhausted is a counterexample. Exhausted says the
+-- search ran out of its work budget on one independent sub-problem before it
+-- decided it; Unknown says the search finished without a proof.
+data Verdict = Proven | Unknown | Exhausted deriving (Eq, Show)
+
+-- | The work one independent sub-problem may spend (see prove). Splitting a
+-- problem into independent sub-problems makes this a bound per sub-problem,
+-- so it does not shrink as unrelated facts accumulate: the refinements of a
+-- record's other fields never count against a field's obligation.
+-- ref:DEC-independent-refinement-obligations
+proofBudget :: Int
+proofBudget = 10000
 
 -- | A candidate counterexample is checked against the predicate exactly.
 evaluatePredicate :: M.Map Id Rational -> M.Map Id Bool -> Predicate -> Maybe Bool
@@ -99,17 +112,113 @@ spend n = do
   if n > available then lift Nothing else put (available - n)
 
 -- | The search is bounded by a budget, so compilation always terminates; running
--- out of budget gives Unknown, which is safe. ref:DEC-evidence-statuses
+-- out of budget gives Exhausted, which is as safe as Unknown.
+-- ref:DEC-evidence-statuses
+--
+-- The implication is decided as the unsatisfiability of the assumptions with
+-- the negated conclusion, split twice before any search, as Why3's split_vc
+-- and SPARK's one-check-per-VC do:
+--
+-- * A conclusion that is a conjunction is proved one conjunct at a time.
+-- * The conjuncts of that problem are grouped by the names (atoms and
+--   variables) they share. Groups that share no name are independent: a
+--   conjunction of them is unsatisfiable exactly when one group is, since
+--   models of the groups combine (rationals and Booleans, disjoint names;
+--   the separation Nelson-Oppen combination rests on). Each group is then
+--   searched alone, the groups holding the negated conclusion first.
+--
+-- Without the split, the disjunctive normal form of the whole problem is the
+-- product of every assumption's alternatives: a record whose fields each
+-- allow two or three cases (a membership, a `||`, a `!=`) multiplied out past
+-- the budget at about nine fields, though each field's obligation needs only
+-- its own refinement. With it the work for a field is the work of the group
+-- its refinement belongs to, and the work for a record grows linearly with
+-- its fields. ref:DEC-independent-refinement-obligations
 prove :: Int -> [Predicate] -> Predicate -> Verdict
 prove budget assumptions conclusion
-  | budget <= 0 = Unknown
-  | otherwise = case evalStateT obligation budget of
-      Just True -> Proven
-      _ -> Unknown
+  | budget <= 0 = Exhausted
+  | otherwise = combine (map one (goals conclusion))
+  where
+    combine verdicts
+      | all (== Proven) verdicts = Proven
+      | Exhausted `elem` verdicts = Exhausted
+      | otherwise = Unknown
+    -- One conjunct of the conclusion: proved when one independent group of
+    -- the assumptions with its negation is inconsistent.
+    one goal =
+      -- A conjunction assumed whole and part by part (a && (b && c), then
+      -- b && c, then c) flattens to the same part several times; a repeated
+      -- disjunction would multiply the normal form for nothing.
+      let problems = independentProblems (distinct (concatMap conjuncts assumptions)) (distinct (conjuncts (Not goal)))
+          verdicts = map (decide budget) problems
+      in if Proven `elem` verdicts then Proven
+         else if Exhausted `elem` verdicts then Exhausted else Unknown
+
+-- | The predicates in their first order, each once.
+distinct :: [Predicate] -> [Predicate]
+distinct = go S.empty
+  where
+    go _ [] = []
+    go seen (p:ps)
+      | p `S.member` seen = go seen ps
+      | otherwise = p : go (S.insert p seen) ps
+
+-- | Whether one conjunction is inconsistent, within the budget.
+decide :: Int -> [Predicate] -> Verdict
+decide budget parts = case evalStateT obligation budget of
+  Just True -> Proven
+  Just False -> Unknown
+  Nothing -> Exhausted
   where
     obligation = do
-      alternatives <- normalForm True (All (assumptions ++ [Not conclusion]))
+      alternatives <- normalForm True (All parts)
       and <$> mapM inconsistent alternatives
+
+-- | The parts of a conclusion that are proved separately.
+goals :: Predicate -> [Predicate]
+goals predicate = case predicate of
+  All ps -> concatMap goals ps
+  Not (Any ps) -> concatMap (goals . Not) ps
+  Not (Not p) -> goals p
+  Truth True -> []
+  _ -> [predicate]
+
+-- | The parts of an assumed conjunction.
+conjuncts :: Predicate -> [Predicate]
+conjuncts predicate = case predicate of
+  All ps -> concatMap conjuncts ps
+  Not (Any ps) -> concatMap (conjuncts . Not) ps
+  Not (Not p) -> conjuncts p
+  Truth True -> []
+  _ -> [predicate]
+
+-- | The names a predicate mentions: its atoms and its variables.
+mentioned :: Predicate -> [Id]
+mentioned predicate = case predicate of
+  Truth _ -> []
+  Atom name -> [name]
+  Compare _ a b -> linearNames a ++ linearNames b
+  IntegerCompare _ a b -> linearNames a ++ linearNames b
+  Not p -> mentioned p
+  All ps -> concatMap mentioned ps
+  Any ps -> concatMap mentioned ps
+  where linearNames (Linear _ coefficients) = M.keys coefficients
+
+-- | The assumptions and the negated goal's parts, split into groups that
+-- share no name, the groups holding a goal part first. A part that mentions
+-- no name is a group of its own. Grouping is a connected-components pass
+-- over the graph linking each part to its names, linear in their number.
+independentProblems :: [Predicate] -> [Predicate] -> [[Predicate]]
+independentProblems assumptions negatedGoal =
+  let parts = zip [0 :: Int ..] (map ((,) True) negatedGoal ++ map ((,) False) assumptions)
+      partNodes = [ (Just part, Left index, map Right (nub (mentioned (snd part))))
+                  | (index, part) <- parts ]
+      nameEdges = M.fromListWith (++) [ (name, [Left index]) | (index, part) <- parts, name <- nub (mentioned (snd part)) ]
+      nameNodes = [ (Nothing, Right name, indices) | (name, indices) <- M.toList nameEdges ]
+      groups = [ [part | Just part <- group] | group <- map flattenSCC (stronglyConnComp (partNodes ++ nameNodes)) ]
+      problems = filter (not . null) groups
+      holdsGoal = any fst
+  in map (map snd) (filter holdsGoal problems ++ filter (not . holdsGoal) problems)
 
 -- | Bounded disjunctive normalization keeps Boolean reasoning explicit. Every
 -- resulting branch must be inconsistent to prove the original implication.
