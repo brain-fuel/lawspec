@@ -32,9 +32,10 @@
 #   .artifacts/<v>/lawspec-<v>.tgz
 #   .artifacts/core-npm/goforgedev-core-<v>.tgz
 #   .artifacts/canon-npm/goforgedev-canon-<p>-<v>.tgz
-#   component/vendor/goforgedev-compiler-<p>-<v>-*.tgz
+#   component/vendor/goforgedev-compiler-<p>-<v>-<hash>.tgz, the one
+#     component/native-packages.json records (a rebuild leaves older ones)
 #   npm/host-core.wasm and the staged npm/ (make wasm)
-# Tools: python3, mvn, gradle (.tools/gradle-9.3.0/bin/gradle or on PATH), go.
+# Tools: node, python3, mvn, gradle (.tools/gradle-9.3.0/bin/gradle or on PATH), go.
 #
 # The output is deterministic where its inputs are: the wheels, the sdist and
 # the Go hosts are reproducible, the Maven archive and the manifest are written
@@ -68,6 +69,16 @@ need()
 {
   [ -e "$1" ] || missing+=("$1")
 }
+# The platform's compiler package of this version that the record names, or
+# nothing.
+recorded_compiler()
+{
+  node -e '
+    const [record, platform, version] = process.argv.slice(1);
+    const entry = JSON.parse(require("fs").readFileSync(record, "utf8"))[platform];
+    if (entry && entry.version === version) console.log(entry.file);
+  ' component/native-packages.json "$1" "$version"
+}
 need ".artifacts/$version/lawspec-$version.tgz"
 need ".artifacts/core-npm/goforgedev-core-$version.tgz"
 need npm/host-core.wasm
@@ -76,8 +87,9 @@ for p in "${platforms[@]}"; do
   need ".artifacts/native-build/$p/lawspec-native"
   need ".artifacts/native-build/$p/canon/canon"
   need ".artifacts/canon-npm/goforgedev-canon-$p-$version.tgz"
-  compiler=(component/vendor/goforgedev-compiler-"$p"-"$version"-*.tgz)
-  [ -e "${compiler[0]}" ] || missing+=("component/vendor/goforgedev-compiler-$p-$version-*.tgz")
+  compiler="$(recorded_compiler "$p")"
+  [ -n "$compiler" ] && [ -e "component/vendor/$compiler" ] ||
+    missing+=("component/vendor/goforgedev-compiler-$p-$version-*.tgz, as component/native-packages.json records it")
 done
 if [ ${#missing[@]} -gt 0 ]; then
   printf 'release-bundle: the release build has not produced:\n' >&2
@@ -104,7 +116,7 @@ cp ".artifacts/$version/lawspec-$version.tgz" "$out/npm/"
 cp ".artifacts/core-npm/goforgedev-core-$version.tgz" "$out/npm/"
 for p in "${platforms[@]}"; do
   cp ".artifacts/canon-npm/goforgedev-canon-$p-$version.tgz" "$out/npm/"
-  cp component/vendor/goforgedev-compiler-"$p"-"$version"-*.tgz "$out/npm/"
+  cp "component/vendor/$(recorded_compiler "$p")" "$out/npm/"
 done
 
 echo "release-bundle: Go hosts for Windows"
