@@ -41,6 +41,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for it is about eight times faster (planning the tests of 40 fields took
   163 seconds and takes 21), because the boundary values of a type are
   searched once, not once per law over it.
+- A record whose restriction on a `Maybe` field is a match (`when Absent
+  then ... when Present t then ...`) was refused with `constructor field
+  refinement could not be proved`, both for the generated validator and for
+  one written by hand that tests the field with such a function before it
+  builds the record; a `Maybe` restriction by equality with `Absent` already
+  worked. The proof now splits the match into its `Absent` and `Present`
+  branches and proves each from what the validator's test says of the same
+  branch.
 
 ## [0.36.4] - 2026-11-24
 

@@ -487,6 +487,13 @@ fields. Every such refusal names the constructor and the fields the predicate
 reads, for example `constructor field refinement could not be proved:
 guide.gap::type::Gap::Gap, field second`.
 
+A predicate that is a match, such as one on a `Maybe` field (`when Absent
+then ... when Present t then ...`), is proved branch by branch: each branch
+from what is known of the same branch of the value. A validator that tests
+the field with a definition made of one such match (`if shortNote d.note
+then ...`) supplies that knowledge for both branches. A test of another
+field, or one whose result is not known, proves nothing about this one.
+
 Test planning filters finite constructor domains through their field
 predicates, and searches combinations of field boundaries and contract literals
 for larger domains. The searches have finite budgets. Exhausting one reports

@@ -8,6 +8,7 @@ import Control.Monad (unless, when, forM_, foldM, forM)
 import Control.Monad.State.Strict (State, evalState, get, put)
 import Data.Graph (SCC(..), stronglyConnComp)
 import Data.List (intercalate, isPrefixOf, nub, sortOn, stripPrefix)
+import Data.Maybe (isJust)
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 import LawSpec.Common
@@ -936,7 +937,7 @@ dataBranches scope facts value branches = case known of
     -- using these branch facts; this normalization never skips that audit.
     known = case knownResult value of
       Construct tag fields -> Just (tag,fields)
-      other -> variableIdentity other >>= (`M.lookup` constructorValues facts)
+      other -> matchIdentity other >>= (`M.lookup` constructorValues facts)
     unknown (tag,binders,body) =
       -- What the branch already uses, computed once: a constructor of a
       -- large record has hundreds of binders. The body's own names are Core
@@ -963,12 +964,12 @@ dataBranches scope facts value branches = case known of
                       | faithful value, (index, name) <- zip [0..] names
                       , let atom = projectionAtom (unwrapped value) tag index, atom `S.member` mentioned ]
           local = branchProvenance scope value names
-          selected = case variableIdentity value of
+          selected = case matchIdentity value of
             Just identity -> facts{constructorValues=M.insert identity (tag,fields) (constructorValues facts)}
             Nothing -> facts
           tracked = selected{usedVariables=S.union (S.fromList names) (usedVariables selected)}
           conditions = [substituteProof (M.fromList (zip parameters fields)) predicate
-            | Just identity <- [variableIdentity value], (candidate,parameters,predicate) <- M.findWithDefault [] identity (constructorPredicates facts),
+            | Just identity <- [matchIdentity value], (candidate,parameters,predicate) <- M.findWithDefault [] identity (constructorPredicates facts),
               candidate == tag, length parameters == length fields]
       in (local,siblingFacts (foldl (flip (assume True)) (payloadConstructorFacts (constructorFacts tracked tag fields) value tag fields) (conditions ++ projected)) tag fields,renamed)
 
@@ -1031,7 +1032,7 @@ assumeSimple truth expression facts = case expression of
   -- expression remains audited by Match; this only propagates an assumed
   -- input predicate into the constructor facts it already contains.
   Match _ [([],body)] -> assume truth body facts
-  DataMatch value branches | Just identity <- variableIdentity value ->
+  DataMatch value branches | Just identity <- matchIdentity value ->
     facts{constructorPredicates=M.insert identity (foldl (flip appendNew) (M.findWithDefault [] identity (constructorPredicates facts))
       [(tag,binders,if truth then body else Negated body) | (tag,binders,body) <- branches]) (constructorPredicates facts)}
   AllPayloads schema name value predicates | truth ->
@@ -1208,6 +1209,17 @@ variableIdentity :: Proof -> Maybe Id
 variableIdentity (Variable name) = Just name
 variableIdentity (Integral value) = variableIdentity value
 variableIdentity _ = Nothing
+
+-- | What a match is known by: a variable, or a field read from a value the
+-- audit can name (d.note). Reading a field is pure, so a match on d.note
+-- that is assumed (a validator's condition) and one that must be proved (the
+-- record's restriction on note) are about one value: the branches of the
+-- goal take the facts assumed of the same branch, Absent and Present alike,
+-- as they do for a match on a variable. ref:DEC-match-on-a-field
+matchIdentity :: Proof -> Maybe Id
+matchIdentity value = case unwrapped value of
+  Field tag index _ record | faithful record -> Just (projectionAtom (unwrapped record) tag index)
+  other -> variableIdentity other
 
 
 entails :: Facts -> Proof -> Bool
@@ -1810,7 +1822,23 @@ callResultFacts signatures contracts facts result callee arguments =
       remembered | entails facts existing = assume True (Variable result) facts
                  | entails facts (Negated existing) = assume False (Variable result) facts
                  | otherwise = facts
-      initial = remembered{usedVariables=S.insert result (usedVariables remembered)}
+      -- A test such as shortNote d.note, whose definition is one match on
+      -- its parameter, says on each branch what that branch's body says when
+      -- the result is true, and the opposite when it is false. Kept as an
+      -- implication on the matched value, so a later match on d.note (the
+      -- restriction a construction must prove) splits into the same
+      -- branches, Absent and Present, and each takes its own.
+      -- ref:DEC-match-on-a-field
+      implied = case (M.lookup callee (unfoldings facts), arguments) of
+        (Just (parameter, branches), [argument]) | Just identity <- matchIdentity argument
+          , bodies <- [(tag, binders, substituteProof (M.singleton parameter argument) (stripDomains body)) | (tag, binders, body) <- branches]
+          , all (\(_, _, body) -> isJust (predicate body)) bodies ->
+            M.insert identity (foldl (flip appendNew) (M.findWithDefault [] identity (constructorPredicates remembered))
+              (concat [ [(tag, binders, Logical Or (Negated (Variable result)) body), (tag, binders, Logical Or (Variable result) (Negated body))]
+                      | (tag, binders, body) <- bodies ]))
+              (constructorPredicates remembered)
+        _ -> constructorPredicates remembered
+      initial = remembered{usedVariables=S.insert result (usedVariables remembered),constructorPredicates=implied}
       -- Checked definitions are pure: equal calls have equal results, and a call
       -- on a known constructor equals the selected branch of its definition.
       equal value = ExactComparison Equal (Variable result) value

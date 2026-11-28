@@ -2300,6 +2300,17 @@ DEC-capability-laws:
   decided: 0.35.0
   refs: [lean-lawful-functor, why3-clone, idris1-verified-interfaces, idris2-data-list, DEC-capability-instances, DEC-smt-induction, REQ-honest-evidence]
 
+DEC-match-on-a-field:
+  status: decided
+  question: How does the totality audit prove a record's restriction that is a match on a Maybe field (Absent or Present with a condition on the payload) when a validator has tested that field?
+  answer: |
+    Cause. The audit proves a goal that is a match by splitting it into its branches and proving each from the facts known of the same branch, which it records per matched value (constructorPredicates). It recorded and looked up those facts only for a match on a variable. A validator's test and a record's restriction both match on a field read from the draft (d.note), so the test's branch facts were dropped and the restriction's branches had nothing to be proved from: "constructor field refinement could not be proved". A restriction of a Maybe by equality with Absent was proved, because an equality is a linear atom rather than a match. A validator written by hand that calls a test function (if shortNote d.note then ...) was refused too, for a second reason: the audit knew the call's result was true but not what that says of the call's branches.
+    Decision. (1) A match is known by a variable or by a field read from a value the audit can name; reading a field is pure, so a match on d.note that is assumed and one that must be proved are about one value, and the goal's Absent and Present branches each take the facts assumed of the same branch, exactly as for a match on a variable or on any other sum. (2) A call of a checked definition whose body is one match on its single parameter, with a Boolean body in every branch, records for each branch that its body holds when the call's result is true and fails when it is false; a later match on the same argument splits into those branches. This is the unfolding of a pure definition at a call that Liquid Haskell's refinement reflection makes, limited to the one shape the audit already unfolds on a known constructor (unfoldings). Nothing is assumed of a branch the call does not select, so a test of another field, of nothing, or with the branches reversed still proves nothing, and those validators are refused as before (test/ContractRulesSpec.hs).
+    Composition. The meaning of absent decided on the rule-names-absent branch (not yet merged here) makes a Maybe Text's required test a match: Absent, or Present with a blank payload, is absent. Its record of that decision notes that this audit refused such a validator; with this change the match is split as above, so required on a Maybe Text is expected to check once both are merged, and its refusal note is to be removed then, with a test of required on a Maybe Text.
+    Trust boundary. Both changes are in LawSpec.Core.Totality (matchIdentity and callResultFacts). Their soundness rests on fields being pure reads and checked definitions being pure, which the audit already relies on for unfoldings and for equal calls having equal results.
+  opened: 0.38.0
+  decided: 0.38.0
+  refs: [liquid-haskell-refinement-reflection, why3, DEC-independent-refinement-obligations, DEC-record-rules, DEC-evidence-statuses]
 
 DEC-independent-refinement-obligations:
   status: decided

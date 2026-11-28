@@ -259,6 +259,37 @@ test_recordRulesBecomeCheckedValidators = describe "record rules" $ do
       [ "type Pair is a record{low :: Int32, high :: (v :: Int32 where v > 0)}", "end type"
       , "function pair (n :: Int32) -> Pair is Pair record{low = n, high = n} end function" ]
       "constructor field refinement could not be proved: probe.rules::type::Pair::Pair, field high"
+  -- A restriction that is a match on a Maybe is proved by splitting the
+  -- match into its branches, Absent and Present, each from what is known of
+  -- the same branch, also where the match is on a field read from a draft.
+  -- ref:DEC-match-on-a-field
+  it "check a validator whose rule matches on a Maybe field" $ do
+    let maybeRule ty body =
+          [ "function allowed (v :: Maybe " ++ ty ++ ") -> Bool is"
+          , "  first matching case of v : when Absent then false when Present t then " ++ body ++ " end case"
+          , "end function"
+          , "type Loan is a record{title :: (v :: Text where prelude.length v >= 1), note :: (v :: Maybe " ++ ty ++ " where allowed v)}"
+          , "end type"
+          , "function f (d :: LoanDraft) -> Bool is violationsOfLoan d = [] end function" ]
+    either (concatMap message) (const "") (check (maybeRule "Text" "prelude.length t >= 1")) `shouldBe` ""
+    either (concatMap message) (const "") (check (maybeRule "Int32" "t <= 20")) `shouldBe` ""
+  it "check a hand-written validator that tests a Maybe Text with a match" $ do
+    let accepting condition =
+          [ "function shortNote (v :: Maybe Text) -> Bool is"
+          , "  first matching case of v : when Absent then true when Present t then prelude.length t <= 20 end case"
+          , "end function"
+          , "type Loan is a record{title :: Text, note :: Maybe (v :: Text where prelude.length v <= 20)}"
+          , "end type"
+          , "type LoanInput is a record{title :: Text, note :: Maybe Text, other :: Maybe Text}"
+          , "end type"
+          , "function accept (input :: LoanInput) -> Maybe Loan is"
+          , "  if " ++ condition ++ " then Present (Loan record{title = input.title, note = input.note}) else Absent end if"
+          , "end function" ]
+    either (concatMap message) (const "") (check (accepting "shortNote input.note")) `shouldBe` ""
+    -- A test of another field, or none, proves nothing about this one.
+    refused (accepting "shortNote input.other") "constructor field refinement could not be proved: probe.rules::type::Loan::Loan, field note"
+    refused (accepting "true") "constructor field refinement could not be proved: probe.rules::type::Loan::Loan, field note"
+    refused (accepting "shortNote input.other || shortNote input.note") "constructor field refinement could not be proved"
   it "refuse a whole-record rule that no example breaks" $
     refused (account ++ ["function f (d :: AccountDraft) -> Bool is violationsOfAccount d = [] end function"])
       "give an example that ends `fails with vatForPro`"
