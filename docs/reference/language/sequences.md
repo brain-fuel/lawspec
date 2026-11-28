@@ -300,6 +300,67 @@ remains a valid `Picture` value. The companion
 retain the two dimension representations from examples 48 and 49.
 - A fold over `Bytes` is a recursion over its octets, as `total` is above.
 
+### Modelling Java's `equalsIgnoreCase`
+
+`prelude.caseFold a = prelude.caseFold b` is not Java's
+`a.equalsIgnoreCase(b)`. Java compares two texts of the same length code point
+by code point, and two code points match when the lower case of their upper
+case is equal. On JDK 25 that differs from comparing folds in exactly these
+places:
+
+| Texts | `equalsIgnoreCase` | Folds equal |
+| --- | --- | --- |
+| a text and the expansion of one of its characters: `ß` and `ss`, `ﬁ` and `fi`, `İ` and `i̇` (the 104 status F entries of CaseFolding.txt) | no | yes |
+| `I`, `i`, `İ` (U+0130) and `ı` (U+0131) with each other | yes | only `I` with `i` |
+| `ΐ` (U+0390) and `ΐ` (U+1FD3); `ΰ` (U+03B0) and `ΰ` (U+1FE3); `ﬅ` (U+FB05) and `ﬆ` (U+FB06) | no | yes |
+| a letter Unicode 17.0 added and its other case: U+A7CE, U+A7D2, U+A7D4 and U+16EA0 to U+16EB8 | no (JDK 25 implements Unicode 16.0) | yes |
+
+Everywhere else, two code points match under `equalsIgnoreCase` exactly when
+their folds are equal. A law that must state Java's comparison writes it with
+`prelude.caseFold` and these exceptions, one code point at a time:
+
+```lawspec
+unit guide.javacase
+
+function javaKeptAsIs (c :: Text) -> Bool is
+  c in ["\x390", "\x1FD3", "\x3B0", "\x1FE3", "\xFB05", "\xFB06", "\xA7CE", "\xA7D2", "\xA7D4",
+        "\x16EA0", "\x16EA1", "\x16EA2", "\x16EA3", "\x16EA4", "\x16EA5", "\x16EA6", "\x16EA7", "\x16EA8",
+        "\x16EA9", "\x16EAA", "\x16EAB", "\x16EAC", "\x16EAD", "\x16EAE", "\x16EAF", "\x16EB0", "\x16EB1",
+        "\x16EB2", "\x16EB3", "\x16EB4", "\x16EB5", "\x16EB6", "\x16EB7", "\x16EB8"]
+end function
+
+function javaCaseKey (c :: Text) -> Text is
+  if c in ["\x130", "\x131"] then "i"
+  else (if javaKeptAsIs c then c else prelude.caseFold c end if) end if
+end function
+
+function sameCodePointAt (a :: Text) (b :: Text) (i :: Integer) -> Bool is
+  javaCaseKey (prelude.slice i (i + 1) a) = javaCaseKey (prelude.slice i (i + 1) b)
+end function
+
+function javaEqualsIgnoreCase (a :: Text) (b :: Text) -> Bool is
+  prelude.length a = prelude.length b
+  && prelude.all (sameCodePointAt a b) (prelude.range 0 (prelude.length a))
+end function
+
+law "|as Java compares| is
+  definition :
+    javaEqualsIgnoreCase "bus\x131ness" "BUSINESS"
+    and not (javaEqualsIgnoreCase ("stra" ++ "\xDF" ++ "e") "STRASSE")
+  end definition
+end law
+end unit
+```
+
+No two code points that Java matches differ in UTF-16 length, so comparing
+code point counts is comparing Java's lengths. The key above gives the same
+classes as `Character.toLowerCase(Character.toUpperCase(c))` on JDK 25.0.4.1
+for every code point, and `javaEqualsIgnoreCase` agreed with
+`String.equalsIgnoreCase` on 50,000 pairs of texts drawn from those classes.
+Another JDK may implement another Unicode version: the last row changes with
+it. [The full example](../../../examples/specs/java_ignore_case.lawspec) has
+more cases.
+
 ## Limits
 
 - A text is read by code point; there is no operation on grapheme clusters.

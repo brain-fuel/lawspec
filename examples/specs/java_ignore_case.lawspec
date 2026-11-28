@@ -1,0 +1,60 @@
+unit example.javacase
+
+-- Java's String.equalsIgnoreCase, written with prelude.caseFold. Java
+-- compares two texts of the same UTF-16 length code point by code point, and
+-- two code points match when their lower case of their upper case is equal.
+-- On one code point that is prelude.caseFold except where this key says
+-- otherwise: Java also matches the dotted capital I and the dotless small i
+-- to I and i, and it leaves alone the code points whose fold, but not their
+-- case mappings, join them to another (three pairs that fold to one
+-- expansion, and letters Unicode 17.0 added, which JDK 25 does not map).
+-- Checked against JDK 25.0.4.1 on every code point and on 50,000 pairs of
+-- texts. See docs/reference/language/sequences.md. ref:DEC-java-ignore-case
+
+function javaKeptAsIs (c :: Text) -> Bool is
+  c in ["\x390", "\x1FD3", "\x3B0", "\x1FE3", "\xFB05", "\xFB06", "\xA7CE", "\xA7D2", "\xA7D4",
+        "\x16EA0", "\x16EA1", "\x16EA2", "\x16EA3", "\x16EA4", "\x16EA5", "\x16EA6", "\x16EA7", "\x16EA8", "\x16EA9", "\x16EAA", "\x16EAB", "\x16EAC", "\x16EAD", "\x16EAE", "\x16EAF", "\x16EB0", "\x16EB1", "\x16EB2", "\x16EB3", "\x16EB4", "\x16EB5", "\x16EB6", "\x16EB7", "\x16EB8"]
+end function
+
+-- The key Java compares one code point by.
+function javaCaseKey (c :: Text) -> Text is
+  if c in ["\x130", "\x131"] then "i"
+  else (if javaKeptAsIs c then c else prelude.caseFold c end if) end if
+end function
+
+function sameCodePointAt (a :: Text) (b :: Text) (i :: Integer) -> Bool is
+  javaCaseKey (prelude.slice i (i + 1) a) = javaCaseKey (prelude.slice i (i + 1) b)
+end function
+
+-- a.equalsIgnoreCase(b) in Java. No two code points Java matches differ in
+-- UTF-16 length, so comparing code point counts is comparing Java's lengths.
+function javaEqualsIgnoreCase (a :: Text) (b :: Text) -> Bool is
+  prelude.length a = prelude.length b
+  && prelude.all (sameCodePointAt a b) (prelude.range 0 (prelude.length a))
+end function
+
+law "|matches as Java's equalsIgnoreCase does| is
+  definition :
+    javaEqualsIgnoreCase "Business" "BUSINESS"
+    and javaEqualsIgnoreCase "bus\x131ness" "business"
+    and javaEqualsIgnoreCase "\x130STANBUL" "istanbul"
+    and javaEqualsIgnoreCase "\x1E9E" "\xDF"
+    and javaEqualsIgnoreCase "\x3A3" "\x3C2"
+    and javaEqualsIgnoreCase "" ""
+  end definition
+end law
+
+law "|differs from comparing caseFold where Java differs| is
+  definition :
+    not (javaEqualsIgnoreCase ("stra" ++ "\xDF" ++ "e") "strasse")
+    and prelude.caseFold ("stra" ++ "\xDF" ++ "e") = prelude.caseFold "strasse"
+    and not (javaEqualsIgnoreCase "\xFB05" "\xFB06")
+    and prelude.caseFold "\xFB05" = prelude.caseFold "\xFB06"
+    and not (javaEqualsIgnoreCase "\x16EA0" "\x16EBB")
+    and javaEqualsIgnoreCase "\x131" "I"
+    and not (prelude.caseFold "\x131" = prelude.caseFold "I")
+    and not (javaEqualsIgnoreCase "dhl" "dh")
+  end definition
+end law
+
+end unit

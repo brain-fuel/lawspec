@@ -255,6 +255,25 @@ test_recordRulesBecomeCheckedValidators = describe "record rules" $ do
     -- together; the bound is generous against slow machines and still far
     -- below the exponential cost.
     (fromIntegral (finished - started) / 1e12 :: Double) `shouldSatisfy` (< 20)
+  it "check a validator of 40 fields restricted through a definition with a disjunction quickly" $ do
+    let width = 40 :: Int
+        fields = ["u" ++ show index | index <- [1 .. width]]
+        source =
+          [ "function blankOrUpper (v :: Text) -> Bool is v == \"\" || v matches regex \"[A-Z0-9]*\" end function"
+          , "type Wide is a record{" ++ intercalate ", " [field ++ " :: (v :: Text where blankOrUpper v)" | field <- fields] ++ "}"
+          , "end type"
+          , "law \"|a blank draft is valid| is"
+          , "  definition: violationsOfWide (WideDraft record{" ++ intercalate ", " [field ++ " = \"\"" | field <- fields] ++ "}) = []"
+          , "  end definition"
+          , "end law" ]
+    started <- getCPUTime
+    verdict <- evaluate (either (Left . concatMap message) (const (Right ())) (check source))
+    finished <- getCPUTime
+    verdict `shouldBe` Right ()
+    -- The audit enumerated every short-circuit path of the validator's test
+    -- of its 40 rules, 2^40 of them; it now follows the paths that select
+    -- each branch. ref:DEC-independent-refinement-obligations
+    (fromIntegral (finished - started) / 1e12 :: Double) `shouldSatisfy` (< 20)
   it "name the field whose refinement a construction cannot prove" $
     refused
       [ "type Pair is a record{low :: Int32, high :: (v :: Int32 where v > 0)}", "end type"
@@ -745,6 +764,26 @@ test_namedRulesAndAbsentValues = describe "named rules and absent values" $ do
                , "end type", "function f (d :: ShelfDraft) -> Bool is violationsOfShelf d = [] end function" ] of
       Left diagnostics -> expectationFailure (concatMap message diagnostics)
       Right (units, _) -> map contractRuleId (concatMap contractRules (recordContracts (probe units))) `shouldBe` ["count.stocked", "kind.given"]
+  it "name a parenthesised condition" $
+    case check [ "type Contact is a record{email :: (v :: Text where (v == \"\" || v matches format email) as email)}"
+               , "end type", "function f (d :: ContactDraft) -> Bool is violationsOfContact d = [] end function" ] of
+      Left diagnostics -> expectationFailure (concatMap message diagnostics)
+      Right (units, _) -> map contractRuleId (concatMap contractRules (recordContracts (probe units))) `shouldBe` ["email.email"]
+  it "name the parts of an optional field's restriction, and keep the rest as its payload rule" $
+    case check [ "type Contact is a record{"
+               , "  email :: Maybe (v :: Text where v matches format email as email),"
+               , "  code :: Maybe (v :: Text where prelude.length v <= 8 && v matches regex \"[a-z]*\" as lower),"
+               , "  note :: Maybe (v :: Text where prelude.length v <= 8)}"
+               , "end type", "function f (d :: ContactDraft) -> Bool is violationsOfContact d = [] end function" ] of
+      Left diagnostics -> expectationFailure (concatMap message diagnostics)
+      Right (units, _) -> do
+        let rules = concatMap contractRules (recordContracts (probe units))
+        [(contractRuleId rule, contractRuleMessage rule) | rule <- rules] `shouldBe`
+          [ ("email.email", "email must be an email address"), ("code.lower", "code must match the regex \"[a-z]*\"")
+          , ("code.payload", "code must hold only a value that meets its restriction")
+          , ("note.payload", "note must hold only a value that meets its restriction") ]
+        -- No marker of a rule's name is left in the record or its validator.
+        show (dataTypes (probe units)) `shouldSatisfy` (not . isInfixOf "lawspec.rule-label")
   it "draw generated texts from both sides of a disjunction" $ do
     let Right absent = parseRegex blankText
         Right shape = parseRegex "[A-Z]{2}[0-9]{6}"

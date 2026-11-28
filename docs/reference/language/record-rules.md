@@ -72,7 +72,23 @@ A field's restriction is split at `&&`; each part is one rule, with the id
 | a list's or optional's item restriction | `items`, `payload` | |
 
 `as <name>` after a part gives it that suffix instead, and is required when
-two parts of one field would share an id. `rule <name> is <condition>`, after
+two parts of one field would share an id. A condition of several parts is
+named as a whole by writing it in parentheses: `(v == "" || v matches format
+email) as email`.
+
+An optional field's restriction applies to its payload, and an absent value
+meets it. Its rule is `<field>.payload`, unless a part of it is named: then
+that part is a rule of its own, with the field and that name as its id and
+that part's message, and the parts without a name stay `<field>.payload`.
+
+```lawspec fragment
+type Contact is a record{
+  email :: Maybe (v :: Text where v matches format email as email)}
+end type
+```
+
+`ContactDraft record{email = Absent}` has no violations, and
+`ContactDraft record{email = Present "nope"}` fails with `email.email`. `rule <name> is <condition>`, after
 the record's closing brace, is a rule of the whole record; its id is its
 name, and its condition reads the fields by name.
 
@@ -129,9 +145,8 @@ what they mean with `is absent`. A list's items are not covered.
 A `Maybe` of a type that is never absent (`Maybe Int32`) is absent when it
 is `Absent`. Testing a `Maybe Text`, whose payload may be blank, needs a
 match the totality audit cannot prove yet, so a validator over one is
-refused with `constructor field refinement could not be proved`, as one over
-a `Maybe`'s payload restriction already is. Use a `Text` field for a text
-that may be missing.
+refused with `constructor field refinement could not be proved`. Use a
+`Text` field for a text that may be missing and must be present when given.
 
 ```lawspec
 unit guide.parcels

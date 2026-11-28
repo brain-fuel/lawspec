@@ -17,56 +17,88 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   trimmed characters around them, instead of filtering random text. Helpers
   over `prelude.length`, `prelude.trim` and `prelude.trimAsciiControl` work on
   every target, as before, and are now covered by tests and documented.
+
 - Record rules can name what they report. A field's `reported as "<name>"`
   sets the field part of its rule ids and its violations' `field`, for a
   wire name; `rule <field>.<name> is ...` reports a rule of the whole
   record as that field's; `as <name> with message "<text>"` and `rule <id>
   with message "<text>" is ...` give a rule's message. Without them every
   id and message is as before.
+
 - Absent values in records: `x is absent`, `x is required`, `p unless
   absent` and a record's `blank means absent`, which exempts every
   restriction but an explicit `is required`. Absent means a `Maybe` that is
   `Absent` (or whose payload is absent), or a text that is empty or holds
   only white space and control characters (ASCII controls, the space and
   Unicode's White_Space characters). Generation builds absent values too.
+
 - A record's `blank ASCII means absent` counts only the space and the ASCII
   controls (U+0000 to U+001F, U+007F) as blank, for every absence test in
   the record, so a no-break space (U+00A0) is a present value there; the
   default `blank means absent` counts it as blank.
+
 - A record rule's condition may continue on the lines indented further than
   the word `rule`. `lawspec fmt` keeps them, and the VS Code grammar
   highlights the new words.
+
 - `prelude.utf16 text`, the UTF-16 encoding of a text as `Utf16Text`, on
   every target. `prelude.length (prelude.utf16 text)` is what Java's
   `String.length()`, JavaScript's `length` and .NET's `Length` count, so a
   law about a length check can hold past U+FFFF, where `prelude.length`
   counts code points (`DEC-text-utf16`).
 
+- How to state Java's `String.equalsIgnoreCase` in a law: the reference on
+  case folding lists the code points where it differs from comparing
+  `prelude.caseFold` (the dotless and dotted i, expansions such as `ß`,
+  three pairs that fold to one expansion, and letters Unicode 17.0 added,
+  which JDK 25 does not map), and `examples/specs/java_ignore_case.lawspec`
+  writes it with `prelude.caseFold`. It was measured against JDK 25 on every
+  code point and on 50,000 pairs of texts.
+
 ### Changed
 
 - Generation draws a refined text from the regexes on both sides of a
   disjunction, not only from those a conjunction requires.
-
-### Fixed
-
-- In a record field's restriction, `as <name>` after a call (`inStock v as
-  stocked`) or a nullary constructor (`v != Absent as given`) was read as
-  more arguments, so such a rule could not be named. `as` now ends the
-  call.
-- Generated Python wrapped a statement's `not f(...)` in parentheses that
-  ruff removes, so the generated code failed `ruff format --check`.
 
 - For contributors, LawSpec checks its canonical format with canon 0.2.6, and
   the native Canon bundles are built from it. A file not yet committed is
   reported, informationally, instead of failing the `canon` step, and
   `make canon-diff` (or `lawspec-dev canon check --base <rev>`, `--staged`,
   `--unstaged`) reports only the findings on what changed.
+
 - For contributors, the compact-code budget of generated tests also allows
   for the fields each law quantifies over (2048 bytes and 48 lines a field),
   so a law over a wide record may list that record's boundary values, and
   acceptance runs `contracts-wide` on every program target.
 
 ### Fixed
+
+- A record whose fields are restricted through a definition with a
+  disjunction in it (`blankOrUpper v`, `v == "" || v matches regex
+  "[A-Z0-9]*"`) took time and memory that doubled with each field: 26 fields
+  took 48 s and 5 GB, and 40 did not finish. The totality audit enumerated
+  every short-circuit path of the validator's test of its rules; it now
+  follows only the paths that select each branch, and 40 such fields check in
+  seconds.
+
+- An optional field's restriction could not name its rule: `f :: Maybe (v
+  :: Text where v matches format email as email)` was refused. A named part
+  of an optional's restriction is now a rule of its own, `f.email`, with that
+  part's message; the parts without a name stay `f.payload`, as before.
+
+- The generated law that a draft breaking only a length rule reports it
+  (`reports code.maxLength alone`) was vacuous, or passed only when a random
+  text happened to be long enough. A text whose length a restriction or a
+  guard bounds, directly or through a definition, is now generated at the
+  bound and either side of it.
+
+- In a record field's restriction, `as <name>` after a call (`inStock v as
+  stocked`) or a nullary constructor (`v != Absent as given`) was read as
+  more arguments, so such a rule could not be named. `as` now ends the
+  call.
+
+- Generated Python wrapped a statement's `not f(...)` in parentheses that
+  ruff removes, so the generated code failed `ruff format --check`.
 
 - `lawspec check` refused a record with more than about nine restricted
   fields with `constructor field refinement could not be proved`, though each
@@ -90,6 +122,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and planning the tests of such a record no longer grow faster than the
   record and its tests do: `lawspec check` of 80 fields takes 23 seconds of
   CPU, down from 35, and planning their tests 45 seconds, down from 1432.
+
 - A record whose restriction on a `Maybe` field is a match (`when Absent
   then ... when Present t then ...`) was refused with `constructor field
   refinement could not be proved`, both for the generated validator and for
@@ -98,8 +131,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   worked. The proof now splits the match into its `Absent` and `Present`
   branches and proves each from what the validator's test says of the same
   branch.
-
-### Fixed
 
 - The text-properties how-to said Java draws only printable ASCII text. It
   draws code points from U+0000 to U+10FFFF without surrogates, as the other

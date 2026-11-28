@@ -55,6 +55,13 @@ spec = unlines
   , "law \"|every stage has a meaning| is"
   , "  definition : for all (kind :: Kind) (stage :: Stage where stage in stagesOf kind) => prelude.length stage.meaning > 0 end for all end definition"
   , "end law"
+  , "function atMost8 (v :: Text) -> Bool is prelude.length v <= 8 end function"
+  , "law \"|long code| is"
+  , "  definition : for all (code :: Text) => !(prelude.length code <= 8) implies shout code = shout code end for all end definition"
+  , "end law"
+  , "law \"|long code through a definition| is"
+  , "  definition : for all (code :: Text) => !(atMost8 code) implies shout code = shout code end for all end definition"
+  , "end law"
   , "law \"|tokened stage| is"
   , "  definition : for all (stage :: Stage where prelude.length stage.token > 0) => prelude.length stage.token > 0 end for all end definition"
   , "end law"
@@ -125,6 +132,13 @@ test_guardsDirectGenerationAndAreReported = describe "guards of a law's claim" $
         texts (hints "listed key") `shouldBe` ["a", "b", "c"]
         texts (hints "guarded key") `shouldBe` ["north", "south"]
         hints "two guards" `shouldBe` []
+  it "seeds a text whose length a guard bounds with texts at the bound, directly or through a definition" $
+    case compiled >>= planTesting of
+      Left ds -> expectationFailure (show ds)
+      Right plan -> do
+        let hints name = concatMap generatorHints (generatorRequirements (planned name plan))
+        map length (texts (hints "long code")) `shouldBe` [7, 8, 9]
+        map length (texts (hints "long code through a definition")) `shouldBe` [7, 8, 9]
   it "reads membership in a list as the finite cover of the input" $
     case compiled >>= planTesting of
       Left ds -> expectationFailure (show ds)

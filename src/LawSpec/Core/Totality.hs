@@ -815,10 +815,14 @@ resultCases signatures contracts scope facts expression = case expression of
       [ branch | possible (op == And) value,
         branch <- recur s (assume (op == And) value known) right]
     | (s,known,value) <- recur scope (projectionPayloadFacts facts left) left]
-  Conditional condition yes no -> concat
-    [ [branch | possible True value, branch <- recur s (assume True value known) yes] ++
-      [branch | possible False value, branch <- recur s (assume False value known) no]
-    | (s,known,value) <- recur scope facts condition]
+  -- Each branch is entered under the paths that give the condition that
+  -- truth (conditionBranches), not under every result of the condition: a
+  -- conjunction of n calls, such as a generated validator's test of its
+  -- rules, has n + 1 results but 2^n paths, of which only one makes it
+  -- true. ref:DEC-independent-refinement-obligations
+  Conditional condition yes no ->
+    concat [recur s known yes | (s,known) <- conditionBranches signatures contracts scope facts True condition] ++
+    concat [recur s known no | (s,known) <- conditionBranches signatures contracts scope facts False condition]
   _ -> [(scope,facts,expression)]
   where
     recur = resultCases signatures contracts
