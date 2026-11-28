@@ -4,7 +4,10 @@ module LawSpec.Public (programView, typeView, expressionView, valueView, obligat
 import qualified LawSpec.Unification as U
 import Data.Aeson
 import Data.Aeson.Types (Pair)
-import Data.List (intercalate)
+import Data.List (intercalate, intersperse)
+import qualified Data.Text as T
+import qualified Data.Text.Lazy as TL
+import qualified Data.Text.Lazy.Builder as B
 import LawSpec.IndexTerm (indexGuardText)
 import qualified LawSpec.Core as C
 import qualified Data.Map.Strict as M
@@ -133,50 +136,60 @@ logical :: C.LogicalOp -> String
 logical C.And = "&&"
 logical C.Or = "||"
 expressionText :: Names -> C.Expr -> String
-expressionText names = textIn (M.fromList (reverse names))
+expressionText names = T.unpack . textIn (M.fromList (reverse names))
 
 -- | With the names in a map: a match on a record of hundreds of fields binds
--- hundreds of names.
-textIn :: M.Map C.Id String -> C.Expr -> String
-textIn names e = case C.expressionNode e of
-  C.Constant v -> prettyScalar v
-  C.Construct tag args -> unwords (C.idText tag : map ((\v -> "(" ++ go v ++ ")")) args)
-  C.Project _ index value -> "(" ++ go value ++ ")." ++ show index
-  C.Update _ index value field -> "(" ++ go value ++ ") with " ++ show index ++ " = (" ++ go field ++ ")"
-  C.Match value cases -> "first matching case of (" ++ go value ++ "): " ++ unwords
-    ["when " ++ C.idText (C.caseConstructor branch) ++ " " ++ unwords (map C.binderName (C.caseBinders branch)) ++
-     " then " ++ textIn (M.union (M.fromList [(C.binderId b, C.binderName b) | b <- C.caseBinders branch]) names) (C.caseBody branch)
-      | branch <- cases] ++ " end case"
-  C.AllElements value binder predicate -> "allElements (" ++ go value ++ ") (" ++ C.binderName binder ++
-    " -> " ++ textIn (M.insert (C.binderId binder) (C.binderName binder) names) predicate ++ ")"
-  C.MapElements value binder predicate -> "mapElements (" ++ go value ++ ") (" ++ C.binderName binder ++
-    " -> " ++ textIn (M.insert (C.binderId binder) (C.binderName binder) names) predicate ++ ")"
-  C.FilterElements value binder predicate -> "filterElements (" ++ go value ++ ") (" ++ C.binderName binder ++
-    " -> " ++ textIn (M.insert (C.binderId binder) (C.binderName binder) names) predicate ++ ")"
-  C.FoldElements fromLeft value initial accumulator binder body -> (if fromLeft then "foldLeftElements" else "foldRightElements") ++
-    " (" ++ go value ++ ") (" ++ go initial ++ ") (" ++ C.binderName accumulator ++ " " ++ C.binderName binder ++
-    " -> " ++ textIn (M.insert (C.binderId accumulator) (C.binderName accumulator) (M.insert (C.binderId binder) (C.binderName binder) names)) body ++ ")"
-  C.SearchElements universal value binder predicate -> "searchElements " ++ show universal ++ " (" ++ go value ++ ") (" ++ C.binderName binder ++
-    " -> " ++ textIn (M.insert (C.binderId binder) (C.binderName binder) names) predicate ++ ")"
-  C.AllPayloads value predicates -> "allPayloads (" ++ go value ++ ") [" ++ unwords
-    [C.binderName binder ++ " -> " ++
-      textIn (M.insert (C.binderId binder) (C.binderName binder) names) predicate ++ ";"
-      | (binder,predicate) <- predicates] ++ "]"
-  C.Local n -> maybe (C.idText n) id (M.lookup n names)
-  C.ExternalCall n args -> unwords (declarationName n:map ((\v -> "(" ++ go v ++ ")")) args)
-  C.Binary op _ a b -> "(" ++ go a ++ " " ++ C.binaryName op ++ " " ++ go b ++ ")"
-  C.Unary op a -> unary op ++ "(" ++ go a ++ ")"
-  C.ShortCircuit op a b -> "(" ++ go a ++ " " ++ logical op ++ " " ++ go b ++ ")"
-  C.If c a b -> "(if " ++ go c ++ " then " ++ go a ++ " else " ++ go b ++ " end if)"
-  C.Convert _ t a -> "(" ++ go a ++ " :: " ++ prettyType t ++ ")"
-  C.Helper name args -> "prelude." ++ C.builtinName name ++ concatMap (\v -> " (" ++ go v ++ ")") args
-  C.Perform op args -> unwords (C.operationName op : map ((\v -> "(" ++ go v ++ ")")) args)
-  C.Handle (C.CatchFailure _) body -> "prelude.attempt (" ++ go body ++ ")"
-  C.Handle (C.WithHandler _ h) body -> "handle " ++ go body ++ " with " ++ handlerText h ++ " end handle"
-  C.Let binder value body -> "let " ++ C.binderName binder ++ " = " ++ go value ++ " in " ++
-    textIn (M.insert (C.binderId binder) (C.binderName binder) names) body ++ " end let"
-  C.Calls op args -> "calls of " ++ C.operationName op ++ maybe "" (\xs -> " with (" ++ intercalate ", " (map go xs) ++ ")") args
-  where go = textIn names
+-- hundreds of names. Every node of a view carries the text of its whole
+-- subtree, so the text is built from pieces rather than characters: a deep
+-- definition (a record validator binds each of its rules in turn) renders
+-- each piece once for every node above it.
+-- ref:DEC-independent-refinement-obligations
+textIn :: M.Map C.Id String -> C.Expr -> T.Text
+textIn names e = TL.toStrict (B.toLazyText (textBuilder names e))
+
+textBuilder :: M.Map C.Id String -> C.Expr -> B.Builder
+textBuilder names e = case C.expressionNode e of
+  C.Constant v -> s (prettyScalar v)
+  C.Construct tag args -> spaced (s (C.idText tag) : map parenthesised args)
+  C.Project _ index value -> "(" <> go value <> ")." <> s (show index)
+  C.Update _ index value field -> "(" <> go value <> ") with " <> s (show index) <> " = (" <> go field <> ")"
+  C.Match value cases -> "first matching case of (" <> go value <> "): " <> spaced
+    ["when " <> s (C.idText (C.caseConstructor branch)) <> " " <> s (unwords (map C.binderName (C.caseBinders branch))) <>
+     " then " <> textBuilder (M.union (M.fromList [(C.binderId b, C.binderName b) | b <- C.caseBinders branch]) names) (C.caseBody branch)
+      | branch <- cases] <> " end case"
+  C.AllElements value binder predicate -> "allElements (" <> go value <> ") (" <> s (C.binderName binder) <>
+    " -> " <> under binder predicate <> ")"
+  C.MapElements value binder predicate -> "mapElements (" <> go value <> ") (" <> s (C.binderName binder) <>
+    " -> " <> under binder predicate <> ")"
+  C.FilterElements value binder predicate -> "filterElements (" <> go value <> ") (" <> s (C.binderName binder) <>
+    " -> " <> under binder predicate <> ")"
+  C.FoldElements fromLeft value initial accumulator binder body -> (if fromLeft then "foldLeftElements" else "foldRightElements") <>
+    " (" <> go value <> ") (" <> go initial <> ") (" <> s (C.binderName accumulator) <> " " <> s (C.binderName binder) <>
+    " -> " <> textBuilder (M.insert (C.binderId accumulator) (C.binderName accumulator) (M.insert (C.binderId binder) (C.binderName binder) names)) body <> ")"
+  C.SearchElements universal value binder predicate -> "searchElements " <> s (show universal) <> " (" <> go value <> ") (" <> s (C.binderName binder) <>
+    " -> " <> under binder predicate <> ")"
+  C.AllPayloads value predicates -> "allPayloads (" <> go value <> ") [" <> spaced
+    [s (C.binderName binder) <> " -> " <> under binder predicate <> ";" | (binder,predicate) <- predicates] <> "]"
+  C.Local n -> s (maybe (C.idText n) id (M.lookup n names))
+  C.ExternalCall n args -> spaced (s (declarationName n) : map parenthesised args)
+  C.Binary op _ a b -> "(" <> go a <> " " <> s (C.binaryName op) <> " " <> go b <> ")"
+  C.Unary op a -> s (unary op) <> "(" <> go a <> ")"
+  C.ShortCircuit op a b -> "(" <> go a <> " " <> s (logical op) <> " " <> go b <> ")"
+  C.If c a b -> "(if " <> go c <> " then " <> go a <> " else " <> go b <> " end if)"
+  C.Convert _ t a -> "(" <> go a <> " :: " <> s (prettyType t) <> ")"
+  C.Helper name args -> "prelude." <> s (C.builtinName name) <> mconcat [" (" <> go v <> ")" | v <- args]
+  C.Perform op args -> spaced (s (C.operationName op) : map parenthesised args)
+  C.Handle (C.CatchFailure _) body -> "prelude.attempt (" <> go body <> ")"
+  C.Handle (C.WithHandler _ h) body -> "handle " <> go body <> " with " <> s (handlerText h) <> " end handle"
+  C.Let binder value body -> "let " <> s (C.binderName binder) <> " = " <> go value <> " in " <> under binder body <> " end let"
+  C.Calls op args -> "calls of " <> s (C.operationName op) <> maybe "" (\xs -> " with (" <> mconcat (intersperse ", " (map go xs)) <> ")") args
+  where
+    go = textBuilder names
+    s = B.fromString
+    parenthesised v = "(" <> go v <> ")"
+    under binder = textBuilder (M.insert (C.binderId binder) (C.binderName binder) names)
+    -- (as unwords: the pieces with one space between)
+    spaced = mconcat . intersperse " "
 
 propositionView :: Names -> C.Proposition -> Value
 propositionView names p = case p of

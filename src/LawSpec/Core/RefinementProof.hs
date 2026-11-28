@@ -143,14 +143,29 @@ prove budget assumptions conclusion
       | all (== Proven) verdicts = Proven
       | Exhausted `elem` verdicts = Exhausted
       | otherwise = Unknown
+    -- A conjunction assumed whole and part by part (a && (b && c), then
+    -- b && c, then c) flattens to the same part several times; a repeated
+    -- disjunction would multiply the normal form for nothing.
+    -- The assumptions are flattened, grouped and their own groups decided
+    -- once for the whole conclusion, not once for each of its conjuncts: a
+    -- record's construction proves one conjunct a field from the same
+    -- assumptions, one a field, so redoing that work for every conjunct grew
+    -- with the square of the record's width.
+    -- ref:DEC-independent-refinement-obligations
+    groups = assumptionGroups (distinct (concatMap conjuncts assumptions))
+    groupOf = M.fromList [(name, index) | (index, (names, _)) <- zip [0 :: Int ..] groups, name <- S.toList names]
+    -- (each group's own verdict, decided when first asked, then shared)
+    alone = M.fromList [(index, decide budget parts) | (index, (_, parts)) <- zip [0 :: Int ..] groups]
     -- One conjunct of the conclusion: proved when one independent group of
-    -- the assumptions with its negation is inconsistent.
+    -- the assumptions with its negation is inconsistent. The groups that
+    -- share a name with the negation join it; the others are decided alone.
     one goal =
-      -- A conjunction assumed whole and part by part (a && (b && c), then
-      -- b && c, then c) flattens to the same part several times; a repeated
-      -- disjunction would multiply the normal form for nothing.
-      let problems = independentProblems (distinct (concatMap conjuncts assumptions)) (distinct (conjuncts (Not goal)))
-          verdicts = map (decide budget) problems
+      let negated = distinct (conjuncts (Not goal))
+          touched = S.fromList [index | part <- negated, name <- mentioned part, Just index <- [M.lookup name groupOf]]
+          joined = concat [parts | (index, (_, parts)) <- zip [0 :: Int ..] groups, index `S.member` touched]
+          problems = filter (any fst) (independentProblemsMarked joined negated)
+          verdicts = map (decide budget . map snd) problems ++
+            [verdict | (index, verdict) <- M.toList alone, not (index `S.member` touched)]
       in if Proven `elem` verdicts then Proven
          else if Exhausted `elem` verdicts then Exhausted else Unknown
 
@@ -210,15 +225,26 @@ mentioned predicate = case predicate of
 -- over the graph linking each part to its names, linear in their number.
 independentProblems :: [Predicate] -> [Predicate] -> [[Predicate]]
 independentProblems assumptions negatedGoal =
+  let problems = independentProblemsMarked assumptions negatedGoal
+  in map (map snd) (filter (any fst) problems ++ filter (not . any fst) problems)
+
+-- | As independentProblems, each part marked whether it is the goal's.
+independentProblemsMarked :: [Predicate] -> [Predicate] -> [[(Bool, Predicate)]]
+independentProblemsMarked assumptions negatedGoal =
   let parts = zip [0 :: Int ..] (map ((,) True) negatedGoal ++ map ((,) False) assumptions)
       partNodes = [ (Just part, Left index, map Right (nub (mentioned (snd part))))
                   | (index, part) <- parts ]
       nameEdges = M.fromListWith (++) [ (name, [Left index]) | (index, part) <- parts, name <- nub (mentioned (snd part)) ]
       nameNodes = [ (Nothing, Right name, indices) | (name, indices) <- M.toList nameEdges ]
       groups = [ [part | Just part <- group] | group <- map flattenSCC (stronglyConnComp (partNodes ++ nameNodes)) ]
-      problems = filter (not . null) groups
-      holdsGoal = any fst
-  in map (map snd) (filter holdsGoal problems ++ filter (not . holdsGoal) problems)
+  in filter (not . null) groups
+
+-- | The assumptions split into groups that share no name, each with the
+-- names it mentions (a part that mentions none is a group of its own).
+assumptionGroups :: [Predicate] -> [(S.Set Id, [Predicate])]
+assumptionGroups assumptions =
+  [ (S.fromList (concatMap mentioned parts), parts)
+  | group <- independentProblemsMarked assumptions [], let parts = map snd group ]
 
 -- | Bounded disjunctive normalization keeps Boolean reasoning explicit. Every
 -- resulting branch must be inconsistent to prove the original implication.

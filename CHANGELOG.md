@@ -38,10 +38,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the draft with its field replaced (`draftOfParcelWithPostcode`) instead
   of spelling out the whole record again, and a unit that already declares a
   function of that name is refused with a message saying so; the Rust tests
-  write the record's boundary values once a file, not once a law. Test
-  generation for it is about eight times faster (planning the tests of 40
-  fields took 163 seconds and takes 21), because the boundary values of a
-  type are searched once, not once per law over it.
+  write the record's boundary values once a file, not once a law. Checking
+  and planning the tests of such a record no longer grow faster than the
+  record and its tests do: `lawspec check` of 80 fields takes 23 seconds of
+  CPU, down from 35, and planning their tests 45 seconds, down from 1432.
 - A record whose restriction on a `Maybe` field is a match (`when Absent
   then ... when Present t then ...`) was refused with `constructor field
   refinement could not be proved`, both for the generated validator and for

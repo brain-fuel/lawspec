@@ -107,6 +107,16 @@ test_refinementImplicationIsDecidedExactly = describe "exact refinement implicat
     head groups `shouldMatchList` [Compare AtLeast x zero, Compare AtMost x y, Compare LessThan y zero]
     concat groups `shouldMatchList` [Compare AtLeast x zero, Compare AtMost x y, Atom (Id "a"), Compare LessThan y zero, Truth False]
     length groups `shouldBe` 3
+    -- Inconsistent assumptions that share no name with a conjunct prove
+    -- every conjunct, and a group a conjunct reads still joins it.
+    -- ref:DEC-independent-refinement-obligations
+    let z = variable (Id "z")
+    prove 1000 [Compare LessThan z zero, Compare AtLeast z zero]
+      (All [Compare LessThan x zero, Compare LessThan y zero]) `shouldBe` Proven
+    prove 1000 [Compare LessThan z zero, Compare AtMost x z]
+      (All [Compare LessThan x zero, Compare LessThan y zero]) `shouldBe` Unknown
+    prove 1000 [Compare LessThan z zero, Compare AtMost x z, Compare AtMost y z]
+      (All [Compare LessThan x zero, Compare LessThan y zero]) `shouldBe` Proven
   it "does not assume rational variables are integers" $ do
     check [Compare AtLeast x zero, Compare LessThan x (constant 1)]
       (Compare EqualTo x zero) `shouldBe` Unknown

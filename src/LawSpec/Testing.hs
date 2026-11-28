@@ -521,7 +521,34 @@ domainCache = unsafePerformIO (newIORef [])
 -- and contracts, so no generated case lies outside the domain.
 -- ref:DEC-shrink-within-domain
 acceptsValue :: TypeRegistry -> Int -> Type -> Value -> Either String Bool
-acceptsValue registry bits ty value = do
+acceptsValue registry bits ty value = unsafePerformIO $ do
+  -- Every law over a wide record checks the record's boundary values, the
+  -- same values for each law, and each check evaluates every field's
+  -- refinement: the verdicts are kept, keyed as boundariesWithRegistry keys
+  -- its searches, and by the value (a pure function, so this is only a
+  -- cache). ref:DEC-independent-refinement-obligations
+  names <- mapM (\d -> evaluate d >>= makeStableName) (registryDeclarations registry)
+  let key = (show ty, value)
+  cached <- readIORef acceptanceCache
+  let (known, others) = case break ((== (bits, names)) . fst) cached of
+        (before, (_, table) : after) -> (table, before ++ after)
+        (before, []) -> (M.empty, before)
+  case M.lookup key known of
+    Just result -> pure result
+    Nothing -> do
+      let result = searchAcceptance registry bits ty value
+          -- (a bounded table: past its size it starts again)
+          table = M.insert key result (if M.size known >= 4096 then M.empty else known)
+      writeIORef acceptanceCache (take 16 (((bits, names), table) : others))
+      pure result
+{-# NOINLINE acceptsValue #-}
+
+acceptanceCache :: IORef [((Int, [StableName DataDeclaration]), M.Map (String, Value) (Either String Bool))]
+acceptanceCache = unsafePerformIO (newIORef [])
+{-# NOINLINE acceptanceCache #-}
+
+searchAcceptance :: TypeRegistry -> Int -> Type -> Value -> Either String Bool
+searchAcceptance registry bits ty value = do
   result <- checkValueWith (evaluateValuePure registry bits) registry bits ty value
   pure (case result of ValueAccepted _ -> True; RefinementRejected _ -> False)
 

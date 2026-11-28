@@ -1008,7 +1008,17 @@ assumeOnce truth expression facts =
       remembered = if truth && faithful expression
         then (if expression `S.member` truthSet tracked then tracked else tracked{truths=expression : truths tracked, truthSet=S.insert expression (truthSet tracked)}) else tracked
       result = assumeSimple truth expression remembered
+      -- A conjunction assumed true (a disjunction assumed false) is
+      -- assumed part by part below, each part a constraint of its own, so
+      -- the whole is not one too: a chain of n conjunctions, nested one a
+      -- part, would otherwise keep every prefix, about n * n parts for the
+      -- prover to flatten. ref:DEC-independent-refinement-obligations
+      decomposed = case expression of
+        Logical And _ _ -> truth
+        Logical Or _ _ -> not truth
+        _ -> False
       constrained = case predicate expression of
+        _ | decomposed -> result
         Just p -> let c = if truth then p else R.Not p in if c `S.member` constraintSet result then result else result{constraints=c : constraints result, constraintSet=S.insert c (constraintSet result)}
         Nothing -> result
   in activatePresence constrained
