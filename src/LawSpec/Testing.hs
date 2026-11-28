@@ -34,6 +34,7 @@ import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import System.Mem.StableName (StableName, makeStableName)
 import Data.Either (isLeft)
 import Data.List (find, nub, partition, sort, sortOn, stripPrefix, zip3)
+import Data.Ratio (denominator, numerator)
 import LawSpec.Formats (rfc822Uncommented)
 import LawSpec.Regex (Regex, parseRegex, regexMatches, regexSamples)
 import LawSpec.IndexTerm
@@ -757,7 +758,38 @@ foldedTextVariants predicate
 -- (guardedQuantifier): hints only bias generation, and each refinement and
 -- guard is still evaluated on every case. ref:DEC-vacuous-outcome
 generationHints :: [Definition] -> Quantifier -> [Expr]
-generationHints definitions q = nub (domainHints q ++ patternHints definitions q)
+generationHints definitions q = nub (domainHints q ++ patternHints definitions q ++ lengthHints definitions q)
+
+-- | Texts of n - 1, n and n + 1 characters where a text input's refinement
+-- or guard compares its length with a whole number n, directly or through
+-- the checked definitions it calls (atMost32 t, whose body compares
+-- prelude.length t with 32). A bound is then met and broken by
+-- construction rather than by a random text that happens to be as long: the
+-- generated law that a draft breaking only a length rule reports it guards
+-- on that bound being broken. Hints only. ref:DEC-vacuous-outcome
+lengthHints :: [Definition] -> Quantifier -> [Expr]
+lengthHints definitions q
+  | binderType (quantifiedBinder q) /= scalarType "Text" = []
+  | otherwise = nub
+      [ Expr (scalarType "Text") (Constant (SSequence "Text" (replicate size (fromEnum 'a')))) (GeneratedFrom current)
+      | n <- concatMap (bounds (3 :: Int) current) (quantifiedPredicates q)
+      , size <- nub [n - 1, n, n + 1], size >= 0, size <= 4096 ]
+  where
+    current = binderId (quantifiedBinder q)
+    bounds depth subject e = case expressionNode e of
+      ShortCircuit _ a b -> bounds depth subject a ++ bounds depth subject b
+      Unary Not a -> bounds depth subject a
+      Let _ value body -> bounds depth subject value ++ bounds depth subject body
+      Binary op _ a b | isComparison op ->
+        [ fromInteger (numerator n) | (lhs, rhs) <- [(a, b), (b, a)], Helper Length [measured] <- [expressionNode lhs]
+        , expressionNode (unconverted measured) == Local subject
+        , Constant bound <- [expressionNode (unconverted rhs)], Right n <- [exactValue bound], denominator n == 1 ]
+      -- A call on the input: the callee's body, about its parameter.
+      ExternalCall callee [argument] | expressionNode (unconverted argument) == Local subject, depth > 0
+        , d : _ <- [d | d <- definitions, declarationId (definitionDeclaration d) == callee]
+        , [parameter] <- definitionArguments d ->
+          bounds (depth - 1) (binderId parameter) (definitionBody d)
+      _ -> []
 
 -- | The members of the literal lists an input must be in, as boundary values:
 -- the first generated cases are then inside the list.
@@ -783,6 +815,7 @@ domainHints q = concatMap walk (quantifiedPredicates q) where
   walk Expr{expressionNode=ShortCircuit _ a b} = concatMap walk [a,b]
   walk e | Just (subject, items) <- membership e, expressionNode (unconverted subject) == Local current =
     [item | item <- items, expressionType item == binderType (quantifiedBinder q), current `notElem` freeBinders item, safe item]
+  walk Expr{expressionNode=Unary Not a} = walk a
   walk Expr{expressionNode=Binary op _ a b} | isComparison op =
     [rhs | (lhs,rhs) <- [(a,b),(b,a)], expressionNode lhs == Local current, current `notElem` freeBinders rhs, safe rhs]
   walk _ = []

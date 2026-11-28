@@ -506,7 +506,12 @@ recordRules original = do
               Apply (Var marker) inner | marker == unlessAbsentMarker, Binary "||" _ restriction <- unlocated inner -> (unlocated restriction, True)
               other -> (other, False)
             predicate = if unlessAbsent then (case unlocated marked of Apply _ inner -> inner; other -> other) else core
-            described' = described label ty core
+            described' = case unlocated core of
+              -- A named part of a Maybe's payload restriction is described
+              -- as that part of the payload. ref:DEC-rule-names-and-absence
+              MatchExpr _ [MatchBranch "Maybe::Absent" [] _, MatchBranch "Maybe::Present" [payload] body]
+                | Just _ <- named, Applied "Maybe" inner <- baseType ty -> described payload inner (unlocated body)
+              _ -> described label ty core
             suffix = case named of
               Just name -> Right name
               Nothing -> maybe (Left (dataTypeName declaration ++ ": the restriction " ++ prettyExpr core ++ " of " ++ label ++
@@ -529,7 +534,7 @@ recordRules original = do
           _ -> Right (name, Nothing)
         Right (Rule identity field "record" (fromMaybe ("the rule " ++ identity ++ " must hold") custom) (unmarked predicate) (reportedOf <$> field) True (custom /= Nothing))
   rules <- fmap concat $ forM fields $ \(label, ty) ->
-    forM (formatRuns label (concatMap conjuncts (typePredicates (Var label) ty))) $ \conjunct -> case conjunct of
+    forM (concatMap namedPayloadParts (formatRuns label (concatMap conjuncts (typePredicates (Var label) ty)))) $ \conjunct -> case conjunct of
       Apply (Var marker) predicate
         | Just name <- stripPrefix recordRulePrefix marker -> wholeRule name predicate
       _ -> fieldRule label ty conjunct
@@ -540,6 +545,26 @@ recordRules original = do
   where
     kindOf suffix = if suffix `elem` ["min", "max", "equals", "notEquals", "pattern", "oneOf", "length", "minLength", "maxLength", "items", "required"] ++ formatNames
       then suffix else "predicate"
+
+-- | A Maybe field's payload restriction with the parts named by `as` taken
+-- out as rules of their own: each is the same match over the field with that
+-- part alone as the payload's condition, so its id is the field and the name
+-- given (`f.email`). The parts without a name stay one restriction, whose id
+-- is `f.payload` as before. Any other restriction is kept as it is.
+-- ref:DEC-rule-names-and-absence
+namedPayloadParts :: Expr -> [Expr]
+namedPayloadParts restriction = case unlocated restriction of
+  MatchExpr value [absent@(MatchBranch "Maybe::Absent" [] _), MatchBranch "Maybe::Present" [payload] body]
+    | named@(_ : _) <- filter isNamed parts ->
+        let rest = [part | part <- parts, not (isNamed part), unlocated part /= BoolLit True]
+            over condition = MatchExpr value [absent, MatchBranch "Maybe::Present" [payload] condition]
+        in [underMarkers over part | part <- named] ++ [over (foldr1 (Binary "&&") rest) | not (null rest)]
+    where
+      parts = conjuncts body
+      isNamed part = case peeled part of
+        (Just _, _, _) -> True
+        _ -> False
+  _ -> [restriction]
 
 -- | The format a restriction of a field is, when it is exactly the checks
 -- `matches format` wrote (formatPredicate).
@@ -620,12 +645,12 @@ plainDeclaration declaration = declaration { dataTypeConstructors =
       Apply (Apply (Var marker) _) inner | marker == ruleMessageMarker -> plain inner
       other -> other
 
--- | An expression without `unless absent` and message markers, wherever
--- they are: inside a payload's or an item's restriction too.
+-- | An expression without `unless absent`, name and message markers,
+-- wherever they are: inside a payload's or an item's restriction too.
 unmarked :: Expr -> Expr
 unmarked expression = case expression of
   Located range inner -> Located range (unmarked inner)
-  Apply (Var marker) inner | marker == unlessAbsentMarker -> unmarked inner
+  Apply (Var marker) inner | marker == unlessAbsentMarker || ruleLabelPrefix `isPrefixOf` marker -> unmarked inner
   Apply (Apply (Var marker) _) inner | marker == ruleMessageMarker -> unmarked inner
   Apply function argument -> Apply (unmarked function) (unmarked argument)
   Binary op left right -> Binary op (unmarked left) (unmarked right)
