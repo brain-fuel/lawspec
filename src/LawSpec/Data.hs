@@ -19,6 +19,7 @@ import qualified LawSpec.Core as C
 import LawSpec.Common
 import LawSpec.Scalar (primitive)
 import LawSpec.IndexTerm (FamilyIndex(..))
+import LawSpec.CaseFoldNames (caseFoldCallName,restrictionCaseFold)
 
 -- | The 64-bit profile unless a caller states another.
 -- ref:DEC-explicit-machine-profile
@@ -309,11 +310,19 @@ qualifyDataNames unit = unit
 -- checked wherever a value is built, on every target and in the runtime's
 -- schemas, with no definitions in scope, so each call is unfolded into the
 -- definition's body: its arguments bound first, in order, by let. Recursive
--- definitions are not unfolded, and stay an error.
+-- definitions are not unfolded, and stay an error. prelude.caseFold, which
+-- is a recursive definition of the lawspec.text unit, is the CaseFold helper
+-- here instead, in the restriction and in each definition it unfolds: the
+-- same mapping, which the runtimes that list it apply from their own table.
+-- ref:DEC-restriction-case-fold
 inlineFieldDefinitions :: Source.SourceContext -> [C.DataDeclaration] -> Int -> S.Unit -> S.Unit
 inlineFieldDefinitions context headers bits unit = structured{S.dataTypes=map declaration (S.dataTypes structured)}
   where
-    definitions=M.fromList [(S.functionName definition,definition) | definition<-S.functionDefinitions unit]
+    native expression
+      | caseFoldCallName `elem` S.exprVars expression=S.replaceExprVars [(caseFoldCallName,S.Var ("prelude."++restrictionCaseFold))] expression
+      | otherwise=expression
+    definitions=M.fromList [(S.functionName definition,definition{S.functionBody=native (S.functionBody definition)})
+      | definition<-S.functionDefinitions unit, S.functionName definition/=caseFoldCallName]
     globals=Infer.definitionEnvironment unit
     structured=SourceRecords.mapUnitTypeReferences records unit
     records=S.mapType record (S.mapExprTypes records)
@@ -329,9 +338,9 @@ inlineFieldDefinitions context headers bits unit = structured{S.dataTypes=map de
     fieldType=fieldTypeAt 0 []
     fieldTypeAt depth active scope ty=case ty of
       S.Refined name inner predicate->S.Refined name (fieldTypeAt depth active scope inner)
-        (unfold depth active ((name,Just inner):scope) (Just (S.Named "Bool")) <$> predicate)
+        (unfold depth active ((name,Just inner):scope) (Just (S.Named "Bool")) . native <$> predicate)
       S.CheckedType predicates inner->S.CheckedType
-        (map (unfold depth active scope (Just (S.Named "Bool"))) predicates) (fieldTypeAt depth active scope inner)
+        (map (unfold depth active scope (Just (S.Named "Bool")) . native) predicates) (fieldTypeAt depth active scope inner)
       S.Qualified constraints inner->S.Qualified
         [S.Capability name (fieldTypeAt depth active scope value) | S.Capability name value<-constraints]
         (fieldTypeAt depth active scope inner)

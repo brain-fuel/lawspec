@@ -104,6 +104,7 @@ import System.Posix.Types (ProcessGroupID)
 import System.Process (CreateProcess(..), ProcessHandle, StdStream(..), createProcess, getPid, proc, readCreateProcessWithExitCode, terminateProcess, waitForProcess)
 import Text.Printf (printf)
 import LawSpec.Core.Vacuity (reachTargets)
+import LawSpec.Backend (caseFoldTargets)
 import qualified LawSpec.Targets as Targets
 import Scheduler
 import Ci.Budget (Budget, newBudget, withEverySlot, withMachineLock, withSlot)
@@ -1252,6 +1253,10 @@ targetSteps target =
   -- is declared unchecked there. ref:DEC-masking
   [ step (target ++ "-" ++ suite) (acceptance [suite, target])
   | suite <- ["contracts-validation", "contracts-masking"] ] ++
+  -- A field restriction that folds case is checked by the runtime's own
+  -- case-fold table, which these targets have. ref:DEC-restriction-case-fold
+  [ step (target ++ "-contracts-folding") (acceptance ["contracts-folding", target])
+  | target `elem` caseFoldTargets ] ++
   -- The strict address format has its comment pass on these four targets
   -- only, so the suite that uses it is refused elsewhere.
   [ step (target ++ "-contracts-primitives") (acceptance ["contracts-primitives", target])

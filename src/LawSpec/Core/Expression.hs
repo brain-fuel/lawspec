@@ -275,6 +275,7 @@ validateExpressionWithRegistry registry bits declarations scope expr@Expr{..} = 
     helperType Split [sep, text] | all ((== scalarType "Text") . expressionTypeOf) [sep, text] = Right (Constructor "List" [TypeArgument (scalarType "Text")])
     helperType Trim [text] | expressionTypeOf text == scalarType "Text" = Right (scalarType "Text")
     helperType TrimAsciiControl [text] | expressionTypeOf text == scalarType "Text" = Right (scalarType "Text")
+    helperType CaseFold [text] | expressionTypeOf text == scalarType "Text" = Right (scalarType "Text")
     helperType Rfc822Uncommented [text] | expressionTypeOf text == scalarType "Text" = Right (scalarType "Text")
     helperType Blake3 [bytes] | expressionTypeOf bytes == scalarType "Bytes" = Right (scalarType "Bytes")
     helperType Blake3Keyed [key, bytes] | all ((== scalarType "Bytes") . expressionTypeOf) [key, bytes] = Right (scalarType "Bytes")

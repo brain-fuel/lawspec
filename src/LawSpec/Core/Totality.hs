@@ -1152,7 +1152,7 @@ textPredicate name values = case mapM literalScalar values of
 -- | The text helpers whose value on literal text is the text the reference
 -- semantics gives (helperValue), whatever the machine profile.
 literalHelpers :: [String]
-literalHelpers = ["trim", "trimAsciiControl", "rfc822Uncommented", "append", "utf8"]
+literalHelpers = ["trim", "trimAsciiControl", "caseFold", "rfc822Uncommented", "append", "utf8"]
 
 -- | A closed term's value: a literal, or a text helper of literals (a
 -- trimmed literal, a literal address without its comments). The audit then

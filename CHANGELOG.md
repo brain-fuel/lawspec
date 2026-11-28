@@ -6,6 +6,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A record field's restriction may call `prelude.caseFold`, so a one-of
+  ignoring case after trimming is written as it reads:
+  `prelude.caseFold (prelude.trimAsciiControl v) in ["dhl", "ups"]`, directly
+  or through a helper. It is checked by the runtime's own copy of the Unicode
+  17.0.0 case-fold table on Java, Kotlin, Scala, Groovy, Clojure, JavaScript,
+  TypeScript and Python, and refused, saying so, for other targets. A
+  validator's check of the same condition proves the record's restriction.
+  Generators build such fields from the literals, in other cases and with the
+  trimmed characters around them, instead of filtering random text. Helpers
+  over `prelude.length`, `prelude.trim` and `prelude.trimAsciiControl` work on
+  every target, as before, and are now covered by tests and documented.
+
 ### Changed
 
 - For contributors, LawSpec checks its canonical format with canon 0.2.6, and

@@ -1287,3 +1287,15 @@ dafny-prelude:
   kind: code
   title: "Dafny, DafnyPrelude.bpl: HandleType and the ApplyN, RequiresN, ReadsN functions"
   locator: https://github.com/dafny-lang/dafny/blob/master/Source/DafnyCore/DafnyPrelude.bpl
+unicode-case-folding:
+  kind: article
+  title: Unicode Character Database 17.0.0, CaseFolding.txt, the case folding properties (statuses C, F, S and T)
+  locator: https://www.unicode.org/Public/17.0.0/ucd/CaseFolding.txt
+why3-uninterpreted-functions:
+  kind: documentation
+  title: "Why3 language reference: function and predicate declarations without a definition are uninterpreted symbols"
+  locator: https://why3.org/doc/syntaxref.html
+lean-implemented-by:
+  kind: code
+  title: "Lean 4 core, src/Lean/Compiler/ImplementedByAttr.lean: @[implemented_by], a runtime implementation for a logical definition"
+  locator: https://github.com/leanprover/lean4/blob/master/src/Lean/Compiler/ImplementedByAttr.lean
