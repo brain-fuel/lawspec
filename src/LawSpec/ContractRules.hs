@@ -78,6 +78,12 @@ ruleOperation name = lookup name ruleOperations
 draftName, validatorName, violationsName, draftOfName, maskedName, maskedDraftName, maskedWithName, maskedDraftWithName :: String -> String
 draftName record = record ++ "Draft"
 validatorName record = "validate" ++ record
+
+-- | The draft of a record with one field replaced: draftOfOrderWithQuantity.
+replacerName :: String -> String -> String
+replacerName record label = draftOfName record ++ "With" ++ case label of
+  first : rest -> toUpper first : rest
+  [] -> []
 violationsName record = "violationsOf" ++ record
 draftOfName record = "draftOf" ++ record
 maskedName record = "masked" ++ record
@@ -98,7 +104,9 @@ contractNames record = map ($ record)
 generatedNames :: RecordContract -> [String]
 generatedNames contract = map ($ contractRecord contract)
   ([draftName, validatorName, violationsName, draftOfName] ++
-    if null (contractMasks contract) then [] else [maskedName, maskedDraftName, maskedWithName, maskedDraftWithName])
+    if null (contractMasks contract) then [] else [maskedName, maskedDraftName, maskedWithName, maskedDraftWithName]) ++
+  -- The draft builders of the fields its rules restrict.
+  [replacerName (contractRecord contract) label | label <- nub [label | rule <- contractRules contract, Just label <- [contractRuleField rule]]]
 
 -- | Whether a program names a rendering that takes the hash key. Every
 -- masked record then has one, so that a record inside another is rendered
@@ -534,7 +542,9 @@ generate keyed unit definitions declaration rules masks = do
   forM_ [rule | rule <- rules, ruleField rule == Nothing] $ \rule ->
     unless (exemplified (ruleId rule))
       (Left (record ++ ": the rule " ++ ruleId rule ++ " is of the whole record, so no draft that breaks it alone can be generated; give an example that ends `fails with " ++ ruleId rule ++ "`"))
-  pure (Generated [draftType] ([draftOf, violations, validator] ++ renderers) (passes : isolating ++ hiding))
+  forM_ [name | name <- map functionName replacers, name `elem` map fst (functions unit)] $ \name ->
+    Left (record ++ ": the unit already declares " ++ name ++ ", which the laws of its rules generate; rename it")
+  pure (Generated [draftType] ([draftOf, violations, validator] ++ replacers ++ renderers) (passes : isolating ++ hiding))
   where
     record = dataTypeName declaration
     range = dataTypeSpan declaration
@@ -588,29 +598,37 @@ generate keyed unit definitions declaration rules masks = do
           Just text -> joined [StringLit (ruleMessage rule ++ ", but was "), text]
           Nothing -> StringLit (ruleMessage rule) ]
     -- From the last rule to the first: the violations after a rule, then the
-    -- rule's own before them when it is broken.
+    -- rule's own before them when it is broken. Each rule is decided into a
+    -- binding, and each list is a binding of its own that reads the one
+    -- before it, in sequence, so the generated code stays
+    -- flat however many rules there are (a binding whose value held the rest
+    -- nested one level per rule, which F#'s parser refused past about twenty).
+    -- ref:DEC-independent-refinement-obligations
     violations = FunctionDefinition (violationsName record) [(draft, Named (draftName record))] violationType []
-      (withFields draft (foldr (\(index, rule) rest ->
+      (withFields draft (foldr (\(index, rule) continue previous ->
           let after = fresh ("rest" ++ show index)
-          in bound after rest (select (rulePredicate rule) (Var after) (ConstructLit "Cons" [violation rule, Var after])))
-        (ConstructLit "Nil" []) (zip [1 :: Int ..] rules))) range
+              holds = fresh ("holds" ++ show index)
+          in bound holds (rulePredicate rule)
+               (bound after (select (Var holds) previous (ConstructLit "Cons" [violation rule, previous])) (continue (Var after))))
+        id (reverse (zip [1 :: Int ..] rules)) (ConstructLit "Nil" []))) range
     validator = FunctionDefinition (validatorName record) [(draft, Named (draftName record))]
       (Application "Either" [violationType, Named record]) []
-      -- One condition, the conjunction of every rule, rather than one
-      -- conditional per rule: the audit assumes each conjunct alike. The
-      -- conjunction is a balanced tree, evaluated left to right as a chain
-      -- would be, so generated code nests by the logarithm of the number of
-      -- rules (a nesting per rule broke the Java formatter's line limit past
-      -- about fifteen rules). ref:DEC-independent-refinement-obligations
-      (withFields draft (case map (unfolded definitions . rulePredicate) rules of
+      -- Each rule is decided into a binding of its own, then one condition
+      -- joins the bindings, rather than one conditional per rule: the audit
+      -- assumes each rule alike, and the generated code is a flat sequence
+      -- and one chain of names however many rules there are (a nesting per
+      -- rule broke the Java formatter's line limit past about fifteen rules).
+      -- Rules are total, so deciding each before the condition changes no
+      -- result. ref:DEC-independent-refinement-obligations
+      (withFields draft (case zip [1 :: Int ..] (map (unfolded definitions . rulePredicate) rules) of
           [] -> valid
-          conditions -> select (balanced conditions) valid
-            (ConstructLit "Left" [call (violationsName record) [Var draft]]))) range
+          conditions ->
+            let names = [fresh ("holds" ++ show index) | (index, _) <- conditions]
+            in foldr (\(name, (_, condition)) rest -> bound name condition rest)
+                 (select (foldl1 (Binary "&&") (map Var names)) valid
+                   (ConstructLit "Left" [call (violationsName record) [Var draft]]))
+                 (zip names conditions))) range
     valid = ConstructLit "Right" [ConstructLit record (map Var labels)]
-    balanced conditions = case conditions of
-      [condition] -> condition
-      _ -> let (left, right) = splitAt (length conditions `div` 2) conditions
-           in Binary "&&" (balanced left) (balanced right)
     law title description proposition = Law (record ++ " " ++ title) [] [] proposition description
       "LawSpec generates the validator; this law checks every target runs it as specified" [] [] start [] emptyLawMetadata
     passes = law "passes its own validator" ("every " ++ record ++ " is what " ++ validatorName record ++ " gives for its draft")
@@ -619,13 +637,25 @@ generate keyed unit definitions declaration rules masks = do
     exemplified identity = ("Apply (Apply (Var \"prelude.failsWithRule\") (StringLit " ++ show identity ++ "))") `isInfixOf` show (laws unit)
     -- For a field rule: a valid record, and another value for the field that
     -- breaks this rule and no other rule that reads the field.
+    -- The rules each field's laws are generated for.
+    isolated = [ (rule, label, ty) | rule <- rules, Just label <- [ruleField rule], Just ty <- [lookup label drafted]
+               , not (exemplified (ruleId rule)) ]
+    -- One builder per field those laws replace: a record's draft with that
+    -- field replaced. Each law calls it instead of spelling out the whole
+    -- record again, so a law's generated test stays the same size however
+    -- many fields the record has. ref:DEC-independent-refinement-obligations
+    replacers =
+      [ FunctionDefinition (replacerName record label) [(value, Named record), (replacement, ty)] (Named (draftName record)) []
+          (updated (call (draftOfName record) [Var value]) label (Var replacement)) range
+      | (label, ty) <- drafted, label `elem` [label' | (_, label', _) <- isolated] ]
+    replacement = fresh "replacement"
     isolating =
       [ law ("reports " ++ ruleId rule ++ " alone") ("a draft that breaks only " ++ ruleId rule ++ " fails with it and nothing else")
           (Forall [(value, Named record), (candidate, ty)]
             (Implies (foldr1 (Binary "&&") (Unary "!" (moved (rulePredicate rule)) : map (moved . rulePredicate) others))
-              (Equal (call "prelude.violatedRules" [call (violationsName record) [updated (call (draftOfName record) [Var value]) label (Var candidate)]])
+              (Equal (call "prelude.violatedRules" [call (violationsName record) [call (replacerName record label) [Var value, Var candidate]]])
                 (ListLit [StringLit (ruleId rule)]))))
-      | rule <- rules, Just label <- [ruleField rule], Just ty <- [lookup label drafted], not (exemplified (ruleId rule))
+      | (rule, label, ty) <- isolated
       , let candidate = fresh "candidate"
             moved = replaceExprVars ((label, Var candidate) : [(other, access other (Var value)) | other <- labels, other /= label])
             others = [other | other <- rules, ruleId other /= ruleId rule, label `elem` exprVars (rulePredicate other)] ]

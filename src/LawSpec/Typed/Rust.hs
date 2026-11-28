@@ -217,11 +217,15 @@ dataDoc env d = do
     let node = name ++ "Node"
         patternOf prefix' c = node ++ "::" ++ variantName c ++ (if null (constructorFields c) then "" else
           "(" ++ intercalate ", " [prefix' ++ show k | k <- [0 .. length (constructorFields c) - 1]] ++ ")")
+        -- The same pattern with its fields as a call's arguments, which
+        -- break one a line when the pattern does not fit.
+        patternExprOf prefix' c = if null (constructorFields c) then L.atom (node ++ "::" ++ variantName c)
+          else L.call (node ++ "::" ++ variantName c) [patternField (prefix' ++ show k) | k <- [0 .. length (constructorFields c) - 1]]
         -- The pair of patterns is on one line when the arm's line has room.
         -- rustfmt breaks the pair of patterns rather than block a body that
         -- fits on the arm's line once they are broken.
         pairPattern c body = let flatPair = "(" ++ patternOf "a" c ++ ", " ++ patternOf "b" c ++ ")"
-                                 broken = D.text "(" <> D.nest 4 (D.hardline <> D.text (patternOf "a" c ++ ",") <> D.hardline <> D.text (patternOf "b" c ++ ",")) <> D.hardline <> D.text ")"
+                                 broken = D.text "(" <> D.nest 4 (D.hardline <> L.expr (patternExprOf "a" c) <> D.text "," <> D.hardline <> L.expr (patternExprOf "b" c) <> D.text ",") <> D.hardline <> D.text ")"
           in L.Laid (case L.oneLine body of
             -- (on one line when the arm's head and a brace fit there)
             _ -> D.fitsIndented 0 (length flatPair + 5) (D.text flatPair) broken)
@@ -232,7 +236,7 @@ dataDoc env d = do
               [L.method (L.atom ("a" ++ show k)) "pcmp" [L.atom ("b" ++ show k)] | k <- [0 .. length (constructorFields c) - 1]])
         wildcard c = node ++ "::" ++ variantName c ++ (if null (constructorFields c) then "" else
           "(" ++ intercalate ", " (replicate (length (constructorFields c)) "_") ++ ")")
-        toDynArm c = arm (patternOf "f" c) (L.call "ls::Value::Data" [L.method (L.atom (tagOf c)) "into" [],
+        toDynArm c = ArmOf (patternExprOf "f" c) Nothing (L.call "ls::Value::Data" [L.method (L.atom (tagOf c)) "into" [],
           L.vecOf [L.method (L.atom ("f" ++ show k)) "to_dyn" [] | k <- [0 .. length (constructorFields c) - 1]]])
         -- Each field is decoded into a local named after it.
         fromDynArm c ts = let locals = E.sourceLocals [] (constructorFields c) in arm (tagOf c) (L.letIn
@@ -867,12 +871,20 @@ match env selfCall scope value cases _ = do
             names <- bindNames c
             (fields, b) <- bound c names
             con <- lift (maybe (Left "typed Rust: unknown constructor") (Right . snd) (M.lookup (caseConstructor c) (envConstructors env)))
-            let patternText = name ++ "Node::" ++ variantName con ++
-                  (if null names then "" else "(" ++ intercalate ", " fields ++ ")")
-            pure (arm patternText b)
+            -- A pattern's fields break as a call's arguments do when it
+            -- does not fit, as rustfmt lays them out.
+            let variant = name ++ "Node::" ++ variantName con
+                pattern' = if null names then L.atom variant else L.call variant (map patternField fields)
+            pure (ArmOf pattern' Nothing b)
           pure (matchOn ("&*" ++ subject ++ ".0") arms)
     _ -> lift (Left ("typed Rust: cannot match on " ++ show ty))
 
+
+-- | A pattern's field. rustfmt puts the fields of a broken pattern one a
+-- line, never packed as it packs a call's short arguments, so a field is
+-- laid out text rather than a name the call layout would pack.
+patternField :: String -> L.Expr
+patternField = L.Laid . D.text
 
 -- | The typed data types whose public form converts directly: not recursive
 -- (so never boxed), not a container the public data represents in another
@@ -938,7 +950,10 @@ publicDoc env declarations d = do
         | otherwise = L.call name [L.call "std::sync::Arc::new" [if null values then L.atom (node ++ "::" ++ variantName c) else L.call (node ++ "::" ++ variantName c) values]]
       typedPattern c = if fieldless d then name ++ "::" ++ variantName c
         else node ++ "::" ++ variantName c ++ (if count c == 0 then "" else "(" ++ intercalate ", " ["f" ++ show k | k <- [0 .. count c - 1]] ++ ")")
-      toArm c = Arm (typedPattern c) Nothing (nativeRecord c [L.method (L.atom ("f" ++ show k)) "to_native" [] | k <- [0 .. count c - 1]])
+      typedPatternExpr c
+        | fieldless d || count c == 0 = L.atom (typedPattern c)
+        | otherwise = L.call (node ++ "::" ++ variantName c) [patternField ("f" ++ show k) | k <- [0 .. count c - 1]]
+      toArm c = ArmOf (typedPatternExpr c) Nothing (nativeRecord c [L.method (L.atom ("f" ++ show k)) "to_native" [] | k <- [0 .. count c - 1]])
       -- The native record's pattern binds each field to f0, f1, ...
       -- The native record's fields are bound by name, converted one a
       -- statement, then made the typed value.

@@ -13,6 +13,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reported, informationally, instead of failing the `canon` step, and
   `make canon-diff` (or `lawspec-dev canon check --base <rev>`, `--staged`,
   `--unstaged`) reports only the findings on what changed.
+- For contributors, the compact-code budget of generated tests also allows
+  for the fields each law quantifies over (2048 bytes and 48 lines a field),
+  so a law over a wide record may list that record's boundary values, and
+  acceptance runs `contracts-wide` on every program target.
 
 ### Fixed
 
@@ -23,12 +27,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   each field's restriction from the facts that concern that field, so the work
   grows with the record's width instead of multiplying: a record of 40
   restricted fields and three rules, with its validator, checks. A
-  generated validator also tests all its rules in one balanced condition, so
-  its code no longer nests one level per rule, which broke the Java format
-  check past about fifteen rules. Go and Haskell code generated for such a
-  record is laid out as gofmt and ormolu lay it out. A refusal now names the
-  fields (`..., field high`). A proof that really runs out of work says so:
-  `ran out of proof work before it was decided`.
+  generated validator and its list of violations also decide each rule in
+  turn, binding the result to a name, so their code no longer nests one
+  level per rule, which broke the Java format check past about fifteen rules
+  and F# parsing past about two dozen. Go, Haskell and Rust code generated
+  for such a record is laid out as gofmt, ormolu and rustfmt lay it out. A
+  refusal now names the fields (`..., field high`). A proof that really runs out of work says so:
+  `ran out of proof work before it was decided`. The tests generated for
+  such a record are smaller: each rule's law calls one generated builder of
+  the draft with its field replaced (`draftOfParcelWithPostcode`) instead
+  of spelling out the whole record again, and a unit that already declares a
+  function of that name is refused with a message saying so. Test generation
+  for it is about eight times faster (planning the tests of 40 fields took
+  163 seconds and takes 21), because the boundary values of a type are
+  searched once, not once per law over it.
 
 ## [0.36.4] - 2026-11-24
 

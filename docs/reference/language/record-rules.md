@@ -116,7 +116,11 @@ restricted fields as it needs
   exactly that id. The law is guarded, so its reach is counted: a rule that
   no generated value breaks alone makes the law `vacuous`, not passed
   ([laws and examples](laws-and-examples.md)). The law is left out when the
-  unit already has an example ending `fails with <id>`.
+  unit already has an example ending `fails with <id>`. The draft with the
+  field replaced comes from a generated builder, `draftOfRWith<Field>`
+  (`draftOfParcelWithPostcode`), one for each field these laws replace, so
+  a law's generated test stays the same size however wide `R` is. A unit
+  that declares a function of that name itself is refused.
 - A rule of the whole record has no generated law, because no draft that
   breaks it alone can be built from its shape. The unit must give an example
   ending `fails with <id>`; without one the record is refused.

@@ -233,6 +233,18 @@ test_recordRulesBecomeCheckedValidators = describe "record rules" $ do
           length [rule | rule <- contractRules contract, contractRuleField rule /= Nothing]
             `shouldSatisfy` (>= width)
           map fst (functions (probe units)) `shouldSatisfy` elem "validateParcel"
+  -- Each rule's law replaces its field through one generated builder, so a
+  -- law's statement does not spell out the whole record again.
+  -- ref:DEC-independent-refinement-obligations
+  it "give each rule's law a builder of the draft with its field replaced" $
+    case check (wideRecord 13) of
+      Left diagnostics -> expectationFailure (concatMap message diagnostics)
+      Right (units, _) -> do
+        map fst (functions (probe units)) `shouldSatisfy` \names ->
+          all (`elem` names) ["draftOfParcelWithPostcode", "draftOfParcelWithWeightGrams"]
+  it "refuse a unit that declares a draft builder its rules' laws generate" $
+    refused (wideRecord 13 ++ ["function draftOfParcelWithPostcode (n :: Int32) -> Int32 is n end function"])
+      "the unit already declares draftOfParcelWithPostcode, which the laws of its rules generate"
   it "check a validator of 40 restricted fields quickly" $ do
     started <- getCPUTime
     verdict <- evaluate (either (Left . concatMap message) (const (Right ())) (check (wideRecord 40)))

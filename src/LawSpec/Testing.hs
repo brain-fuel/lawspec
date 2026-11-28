@@ -888,7 +888,30 @@ hasValueContracts registry ty
 -- Recursive expansion is bounded; a growing search first finds a witness, so a
 -- long acyclic chain is never mistaken for an uninhabited domain.
 boundariesWithRegistry :: TypeRegistry -> Int -> Type -> Either String [Value]
-boundariesWithRegistry registry bits ty = do
+boundariesWithRegistry registry bits ty = unsafePerformIO $ do
+  -- Every law over a type searches its boundaries, and the per-field laws of
+  -- a wide record all quantify over it: the search is kept, keyed by the
+  -- type and the declarations' identities in memory, as auditDomains keeps
+  -- its audits (a pure function, so this is only a cache). Without it the
+  -- search, itself growing with the record, ran once per law.
+  -- ref:DEC-independent-refinement-obligations
+  names <- mapM (\d -> evaluate d >>= makeStableName) (registryDeclarations registry)
+  let key = (bits, show ty, names)
+  cached <- readIORef boundaryCache
+  case lookup key cached of
+    Just result -> pure result
+    Nothing -> do
+      let result = searchBoundaries registry bits ty
+      writeIORef boundaryCache (take 256 ((key, result) : cached))
+      pure result
+{-# NOINLINE boundariesWithRegistry #-}
+
+boundaryCache :: IORef [((Int, String, [StableName DataDeclaration]), Either String [Value])]
+boundaryCache = unsafePerformIO (newIORef [])
+{-# NOINLINE boundaryCache #-}
+
+searchBoundaries :: TypeRegistry -> Int -> Type -> Either String [Value]
+searchBoundaries registry bits ty = do
   auditDomains registry bits
   supportedWithRegistry registry ty
   if hasContracts then do

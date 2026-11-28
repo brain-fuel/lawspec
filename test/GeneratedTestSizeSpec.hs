@@ -56,7 +56,7 @@ test_generatedTestsStayProportionalToTheirSpecification = describe "compact gene
             "sources" .= [object ["path" .= path source, "content" .= content source]]]
       checkBudget [source] request
   it "rejects expanded scaffolding even when compacted to a single line" $ do
-    let budget = testSizeBudget [Source "small.lawspec" "unit small end unit"] 1
+    let budget = testSizeBudget [Source "small.lawspec" "unit small end unit"] 1 0
         repeated = concat (replicate 20000 "check_case();")
     checkTestSize budget (Artifact "tests/Expanded" repeated "generated" "test") `shouldSatisfy` isFailure
     checkTestSize budget (Artifact "tests/Expanded" (unlines (replicate 20000 "check_case();")) "generated" "test")
@@ -68,7 +68,7 @@ test_generatedTestsStayProportionalToTheirSpecification = describe "compact gene
         let list name = case K.lookup name result of Just (Array values) -> V.toList values; _ -> []
             artifacts = [Artifact (field "path" value) (field "content" value)
               (field "ownership" value) (field "placement" value) | Object value <- list "files"]
-            budget = testSizeBudget sources (length (list "tests"))
+            budget = testSizeBudget sources (length (list "tests")) (quantifiedFields (Object result))
         artifacts `shouldSatisfy` (not . null)
         mapM_ (\artifact -> checkTestSize budget artifact `shouldBe` Right ()) artifacts
       other -> expectationFailure (show (other :: Maybe Value))
