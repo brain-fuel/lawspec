@@ -35,10 +35,11 @@ component: generate ## Build and stage npm/host-component: make component SDK_DI
 	node component/tools/install-sdk.mjs $(SDK_DIST)
 	mkdir -p $(DEV_CACHE)/locks
 	python3 tools/with-lock.py $(DEV_CACHE)/locks/wasm.lock npm run build --prefix component
-	node component/tools/package-native.mjs
+	node component/tools/package-native.mjs $(if $(KEEP_NATIVE_RECORD),--cross .artifacts/native-receipts)
 	$(if $(KEEP_NATIVE_RECORD),,git checkout -- component/native-packages.json)
 	$(STACK) build --test --no-run-tests
-	$(STACK) exec lawspec-dev -- integrity --record
+	@if [ -f npm/core.wasm ]; then $(STACK) exec lawspec-dev -- integrity --record; \
+	else echo "npm/core.wasm is not built yet: make wasm records the fingerprints"; fi
 
 test: generate ## Compiler tests and npm tests
 	$(STACK) test

@@ -1,6 +1,10 @@
 // Application packaging consumes only the installed, integrity-pinned SDK.
 // ref:DEC-node-precompiled-components
-import {packageNativeArtifacts, nativeTargets} from 'wasm-platform-kit-build';
+import {
+  packageNativeArtifacts,
+  precompileNative,
+  nativeTargets,
+} from 'wasm-platform-kit-build';
 import {
   readFile,
   writeFile,
@@ -33,9 +37,25 @@ const artifacts = new Map(
     },
   ]),
 );
+// --cross <directory> precompiles, with the SDK's compiler, every platform
+// this machine did not build, writes each receipt under <directory>, and
+// requires all four: a release packs every platform's package.
 const args = process.argv.slice(2);
-const requireAll = args.includes('--require-all');
-for (const input of args.filter(arg => arg !== '--require-all'))
+let requireAll = false;
+let crossDirectory;
+const inputs = [];
+for (let index = 0; index < args.length; index++)
+{
+  if (args[index] === '--require-all') requireAll = true;
+  else if (args[index] === '--cross')
+  {
+    crossDirectory = args[++index];
+    if (!crossDirectory) throw new Error('--cross needs a directory');
+    requireAll = true;
+  }
+  else inputs.push(args[index]);
+}
+for (const input of inputs)
 {
   const receiptDirectory = path.resolve(input);
   const registration = JSON.parse(
@@ -50,6 +70,30 @@ for (const input of args.filter(arg => arg !== '--require-all'))
     registration,
     file: path.join(receiptDirectory, 'component.cwasm'),
   });
+}
+if (crossDirectory)
+{
+  const manifest = JSON.parse(
+    await readFile(path.join(directory, 'manifest.json'), 'utf8'),
+  );
+  for (const [platform, target] of Object.entries(nativeTargets))
+  {
+    if (artifacts.has(platform)) continue;
+    const receiptDirectory = path.resolve(crossDirectory, platform);
+    await rm(receiptDirectory, {recursive: true, force: true});
+    await mkdir(receiptDirectory, {recursive: true});
+    const file = path.join(receiptDirectory, 'component.cwasm');
+    const registration = precompileNative({
+      component: path.join(directory, manifest.component),
+      output: file,
+      target,
+    });
+    await writeFile(
+      path.join(receiptDirectory, 'registration.json'),
+      JSON.stringify(registration, null, 2) + '\n',
+    );
+    artifacts.set(platform, {platform, registration, file});
+  }
 }
 if (
   requireAll &&

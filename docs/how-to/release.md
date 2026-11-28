@@ -31,6 +31,13 @@ Start from a clean `main`. Run `release-check` after preparing and committing
 the new version; the current released version already has a tag and registry
 entry, so it cannot pass those new-version preconditions.
 
+In a new worktree, install Learn's formatters first, because `bump`
+regenerates files and formats them with Prettier:
+
+```sh
+npm ci --ignore-scripts --prefix learn
+```
+
 ## 2. Bump the version
 
 ```sh
@@ -60,16 +67,35 @@ review page, and settle each exemption the release reaches: see
 
 First build the four platforms' Canon bundles, pack them and record their
 digests ([Build the native executables](build-native.md#pack-canon-for-npm-and-record-the-digests)),
-because the core compiles the digests in.
+because the core compiles the digests in. Commit the record, then build the
+four native executables from that commit
+([Build](build-native.md#build), without `--canon`).
 
 ```sh
+make component SDK_DIST=<SDK tarballs> KEEP_NATIVE_RECORD=1
 make wasm
+make lock
+npm ci --ignore-scripts --prefix npm
 make generate-check integrity
 ```
 
+`make component` builds the host component and packs one
+`@goforgedev/compiler-<platform>` package per platform. This machine builds
+its own platform's native artifact; with `KEEP_NATIVE_RECORD=1` it
+precompiles the other three with the SDK's compiler
+(`component/tools/package-native.mjs --cross .artifacts/native-receipts`),
+requires all four, and keeps the rewritten `component/native-packages.json`.
+Precompiling for a platform does not run on it: execution acceptance there
+is a separate step.
+
 `make wasm` builds the native compiler, writes the generated files, compiles
 the WASM core with `wasm32-wasi-ghc`, stages the shipped files into `npm/`,
-and records their fingerprints in `npm/build.json`.
+and records their fingerprints in `npm/build.json`, the host component's
+included. `make lock` then pins the new platform packages in
+`npm/package-lock.json` from their records, which `npm ci` verifies. Commit
+the records (`component/native-packages.json`, `npm/build.json`,
+`npm/package-lock.json` and `hosts/go/internal/core/pin.go`) as the version's
+builds.
 
 Git keeps no build output: everything in `npm/` except `npm/build.json` and
 `npm/package-lock.json`, `tools/*.mjs` and the other generated files are

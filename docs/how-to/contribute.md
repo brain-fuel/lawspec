@@ -90,7 +90,9 @@ names another), builds the component under the same machine-wide lock as
 fingerprints in `npm/build.json`. Packaging rewrites
 `component/native-packages.json` with the platforms built here, so the
 target restores the committed record afterwards; pass `KEEP_NATIVE_RECORD=1`
-to keep the rewritten file when a release is being prepared. See
+when a release is being prepared, to precompile the other three platforms
+with the SDK's compiler and keep the rewritten file. Without a built
+`npm/core.wasm` the target leaves the fingerprints to `make wasm`. See
 [the component build instructions](../../component/README.md) for the steps
 one by one.
 

@@ -41,7 +41,10 @@ packager checks component, native, target and engine identities before emitting
 registration. `--require-all` checks that all four artifacts exist; execution
 acceptance on each platform is a separate requirement. The SDK build package's
 `precompileNative({component, output, target})` can produce these receipts, with
-`target` selected from its exported `nativeTargets` map. Cross-compilation alone
+`target` selected from its exported `nativeTargets` map; `package-native.mjs
+--cross <directory>` does so for every platform not built here, writes the
+receipts under the directory and requires all four (`make component
+KEEP_NATIVE_RECORD=1` passes `--cross .artifacts/native-receipts`). Cross-compilation alone
 does not validate a platform. Supported targets are macOS and glibc Linux on x64
 and ARM64; musl and native Windows are unsupported (use WSL for Windows).
 
