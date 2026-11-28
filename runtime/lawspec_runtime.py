@@ -1121,7 +1121,7 @@ def _text_trim_ascii_control(text):
 
 # Unicode 17.0.0 full default case folding (CaseFolding.txt, statuses C and
 # F), the mapping prelude.caseFold applies: "code:folded" pairs in hex, the
-# folded code points separated by spaces. test/CaseFoldTableSpec.hs checks
+# folded code points separated by spaces. test/RestrictionCaseFoldSpec.hs checks
 # that every runtime's copy is the pinned file's. ref:DEC-restriction-case-fold
 _CASE_FOLD_TABLE = (
     "41:61;42:62;43:63;44:64;45:65;46:66;47:67;48:68;49:69;4a:6a;4b:6b;"

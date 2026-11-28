@@ -490,18 +490,14 @@ restriction may call:
 - built-in helpers, including `prelude.length`, `prelude.trim`,
   `prelude.trimAsciiControl`, `prelude.isUnicodeWhitespace`, the text
   matchers and the formats;
-- `prelude.caseFold`, on the targets whose runtime has its case-fold table:
-  Java, Kotlin, Scala, Groovy, Clojure, JavaScript, TypeScript and Python;
+- `prelude.caseFold`, which every target's runtime applies from its own copy
+  of the case-fold table;
 - the unit's own definitions that are not recursive, and the definitions they
   call, under the same rule.
 
 A recursive definition is refused (`the restriction on field f calls g, which
 is recursive`): state the restriction on a function parameter instead, where
-any checked definition may be called. A program whose field restriction calls
-`prelude.caseFold` is refused for any other target, with a
-`target-unsupported` diagnostic that names the targets that have the table. In
-a definition or a parameter's refinement, `prelude.caseFold` works on every
-target.
+any checked definition may be called.
 
 A one-of ignoring case after trimming is the usual shape:
 

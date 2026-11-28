@@ -1,5 +1,5 @@
 {
   "languageProfile": "1.0-rc.2",
   "verification": {"layers": ["exhaustive", "property", "examples"]},
-  "specs": ["acceptance/contracts-folding/folded_restrictions.lawspec"]
+  "specs": ["examples/specs/folded_restrictions.lawspec"]
 }

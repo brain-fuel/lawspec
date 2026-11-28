@@ -10174,7 +10174,7 @@ public final class LawSpecRuntime
   /**
    * Unicode 17.0.0 full default case folding (CaseFolding.txt, statuses C and F), the mapping
    * prelude.caseFold applies: "code:folded" pairs in hex, the folded code points separated by
-   * spaces. test/CaseFoldTableSpec.hs checks that every runtime's copy is the pinned file's.
+   * spaces. test/RestrictionCaseFoldSpec.hs checks that every runtime's copy is the pinned file's.
    * ref:DEC-restriction-case-fold
    */
   private static final String CASE_FOLD_TABLE = String.join("",

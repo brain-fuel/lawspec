@@ -459,8 +459,8 @@ data Builtin = Length | IsPresent | PresentValue | RealPart | ImaginaryPart
   -- Unicode 17.0.0 full default case folding (LawSpec.CaseFold), as a
   -- helper only inside a field restriction: a restriction is checked with no
   -- definitions in scope, so prelude.caseFold, which definitions reach
-  -- through the lawspec.text unit, is this helper there, in the runtimes
-  -- that have its table (Backend.caseFoldTargets). ref:DEC-restriction-case-fold
+  -- through the lawspec.text unit, is this helper there, which every
+  -- runtime applies from its own copy of the table. ref:DEC-restriction-case-fold
   | CaseFold
   -- An RFC 822 address without its comments, as Mail::RFC822::Address's
   -- valid() removes them before it matches (LawSpec.Formats): what the

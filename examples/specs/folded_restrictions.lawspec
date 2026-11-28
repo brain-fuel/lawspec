@@ -4,10 +4,7 @@ unit example.parcels
 -- ignoring case and the ASCII controls around it; a reference is short once
 -- its white space is trimmed, through a helper over prelude.length. The
 -- validator, the record's checks on every target that runs this suite, and
--- its generators agree on what each accepts. The file is not among
--- examples/specs, which every target plans: a field restriction that folds
--- case is refused on targets without the runtime's case-fold table.
--- ref:DEC-restriction-case-fold
+-- its generators agree on what each accepts. ref:DEC-restriction-case-fold
 
 function knownCarrier (v :: Text) -> Bool is
   prelude.caseFold (prelude.trimAsciiControl v) in ["dhl", "ups", "gls"]

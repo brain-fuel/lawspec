@@ -943,9 +943,8 @@ withModelTasks _ _ _ _ value = value
 failure :: [Diagnostic] -> Value
 failure ds = object ["schemaVersion" .= (5 :: Int), "diagnostics" .= ds]
 
--- | Some text primitives exist in some runtimes only: the comment pass of the
--- rfc822Address format, the keyed hash of maskHash and the case-fold table
--- of a field restriction (ref:DEC-restriction-case-fold). A program that uses
+-- | Two text primitives exist in some runtimes only: the comment pass of the
+-- rfc822Address format and the keyed hash of maskHash. A program that uses
 -- one is refused for any other target, since nothing weaker stands in for
 -- either. The printed program is searched because Core has no traversal over
 -- every declaration's expressions, and only for a target outside the list,
@@ -958,14 +957,12 @@ runtimePrimitivesSupported target method program
     printed = show program
     primitives =
       [ ([C.Rfc822Uncommented], Backend.runtimePrimitiveTargets)
-      , ([C.Blake3, C.Blake3Keyed, C.Blake3DeriveKey], Backend.blake3Targets)
-      , ([C.CaseFold], Backend.caseFoldTargets) ]
+      , ([C.Blake3, C.Blake3Keyed, C.Blake3DeriveKey], Backend.blake3Targets) ]
     missing =
       [ (targets, what)
       | ((helpers, targets), what) <- zip primitives
           [ "the format rfc822Address removes RFC 822 comments before it matches, which this target has no pass for (and no JSON Schema pattern can do); `email` works on every target."
-          , "maskDigest, maskHash and the blake3 functions (and a rendering of a field shown as digest, or as hash under a key) need BLAKE3, which this target's runtime does not have."
-          , "a field restriction calls prelude.caseFold, which a value is checked with in the runtime's schema, and this target's runtime has no case-fold table yet; state the restriction with prelude.caseFold on a function's parameter instead, which every target supports." ]
+          , "maskDigest, maskHash and the blake3 functions (and a rendering of a field shown as digest, or as hash under a key) need BLAKE3, which this target's runtime does not have." ]
       , target `notElem` targets
       , any (\helper -> ("Helper " ++ show helper) `isInfixOf` printed) helpers ]
 

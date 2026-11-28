@@ -13,7 +13,6 @@ import qualified Data.Aeson.KeyMap as KM
 import qualified Data.Text as T
 import Test.Hspec
 import LawSpec.Api (dispatch)
-import qualified LawSpec.Backend as Backend
 import LawSpec.CaseFoldData (caseFoldMappings)
 import LawSpec.Compile
 import qualified LawSpec.Core as C
@@ -23,7 +22,6 @@ import qualified LawSpec.Core.Value as V
 import qualified LawSpec.Scalar as V
 import LawSpec.Data (elaborateDataDeclarations)
 import LawSpec.Model hiding (Expectation)
-import LawSpec.Targets (programTargets)
 import LawSpec.Testing (acceptsValue, constrainedBoundaries, fieldRegexSamples)
 import Numeric (showHex)
 
@@ -65,21 +63,38 @@ parcel =
   , "end type"
   , "function accepted (d :: ParcelDraft) -> Bool is violationsOfParcel d = [] end function" ]
 
--- | The table a runtime spells, read back: the quoted pieces after its name,
--- up to the statement's end, joined.
-runtimeTable :: String -> String
-runtimeTable source = concat (quoted (takeWhile (/= ')') (afterName source)))
+-- | The table a runtime spells, read back: the quoted pieces after its
+-- definition's marker, while only separators lie between them, joined.
+runtimeTable :: String -> String -> String
+runtimeTable marker source = concat (pieces (dropWhile (`notElem` quotes) (after source)))
   where
-    afterName :: String -> String
-    afterName text = case text of
+    quotes = "\"'" :: String
+    after :: String -> String
+    after text = case text of
       [] -> []
-      _ | "CASE_FOLD_TABLE = " `isPrefixOfS` text -> drop 18 text
-      _ : rest -> afterName rest
-    isPrefixOfS a b = take (length a) b == a
-    quoted :: String -> [String]
-    quoted text = case dropWhile (\c -> c /= '"' && c /= '\'') text of
-      quote : rest -> let (piece, after) = break (== quote) rest in piece : quoted (drop 1 after)
-      [] -> []
+      _ | take (length marker) text == marker -> drop (length marker) text
+      _ : rest -> after rest
+    pieces :: String -> [String]
+    pieces text = case text of
+      quote : rest | quote `elem` quotes ->
+        let (piece, more) = break (== quote) rest
+        in piece : pieces (dropWhile (`elem` (" \n\t+,;" :: String)) (drop 1 more))
+      _ -> []
+
+-- | Each runtime's copy of the table and the text its definition starts
+-- with: Python's serves Prolog, JavaScript's TypeScript, Java's the other JVM
+-- languages, F#'s C#, and Erlang's Elixir and Gleam.
+runtimeTables :: [(FilePath, String)]
+runtimeTables =
+  [ ("runtime/lawspec_runtime.py", "_CASE_FOLD_TABLE = ")
+  , ("runtime/lawspec_runtime.mjs", "CASE_FOLD_TABLE = ")
+  , ("runtime/LawSpecRuntime.java", "CASE_FOLD_TABLE = ")
+  , ("runtime/lawspec_runtime.rs", "CASE_FOLD_TABLE: &str = ")
+  , ("runtime/lawspec_runtime.go", "lsCaseFoldTable = ")
+  , ("runtime/LawSpecRuntime.hs", "caseFoldTable =")
+  , ("runtime/swift/LawSpecRuntime/Scalar.swift", "caseFoldTable = ")
+  , ("runtime/dotnet/LawSpec.Runtime/Scalar.fs", "caseFoldTable =")
+  , ("runtime/lawspec_beam_scalar.erl", "-define(CASE_FOLD_TABLE,") ]
 
 test_restrictionCaseFold :: Spec
 test_restrictionCaseFold = describe "field restrictions that fold case and trim" $ do
@@ -128,22 +143,17 @@ test_restrictionCaseFold = describe "field restrictions that fold case and trim"
           [h | h <- hints, acceptsValue registry 64 ty (V.DataValue ty (head [C.constructorId c | d <- declarations, C.dataId d == named, c <- C.dataConstructors d])
                 [V.ScalarValue (V.textScalar h), V.ScalarValue (V.textScalar "STRASSE"), V.ScalarValue (V.textScalar "R1")]) /= Right True]
             `shouldBe` []
-  it "are generated for the targets whose runtime has the table and refused, saying so, elsewhere" $ do
-    -- Planning is slow enough that two of each kind stand for the rest;
-    -- the lists themselves are checked against the program targets.
-    forM_ ["python", "java"] $ \target -> diagnosed target parcel `shouldBe` []
-    forM_ ["rust", "go"] $ \target ->
-      diagnosed target parcel `shouldSatisfy` any (isInfixOf ("target-unsupported: " ++ target ++ ": a field restriction calls prelude.caseFold"))
-    [target | target <- Backend.caseFoldTargets, target `notElem` programTargets] `shouldBe` []
-    -- A definition's caseFold is the lawspec.text unit's, on every target.
-    let definitionOnly = ["function knownCarrier (v :: Text) -> Bool is prelude.caseFold v in [\"dhl\"] end function"]
-    forM_ ["rust", "go"] $ \target -> diagnosed target definitionOnly `shouldBe` []
-  it "ship the pinned table in every runtime that lists it" $ do
+  it "are generated for every target, none refused" $
+    -- Planning is slow; a few targets with different runtimes stand for the
+    -- rest, which the test manifest plans examples/specs/folded_restrictions
+    -- on.
+    forM_ ["python", "java", "rust", "go"] $ \target -> (target, diagnosed target parcel) `shouldBe` (target, [])
+  it "ship the pinned table in every runtime" $ do
     let expected = intercalate ";" [hex key ++ ":" ++ unwords (map hex folded) | ([key], folded) <- caseFoldMappings]
         hex point = showHex (fromEnum point) ""
     length caseFoldMappings `shouldBe` 1585
-    forM_ ["runtime/lawspec_runtime.py", "runtime/lawspec_runtime.mjs", "runtime/LawSpecRuntime.java"] $ \path -> do
+    forM_ runtimeTables $ \(path, marker) -> do
       source <- readFile path
-      (path, runtimeTable source == expected) `shouldBe` (path, True)
+      (path, runtimeTable marker source == expected) `shouldBe` (path, True)
     -- The table is read the same way by the reference semantics.
     helperValue 64 "caseFold" [V.SSequence "Text" [0x1E9E]] `shouldBe` Right (V.SSequence "Text" (map fromEnum [chr 0x73, chr 0x73]))

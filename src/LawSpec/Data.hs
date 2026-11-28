@@ -313,7 +313,7 @@ qualifyDataNames unit = unit
 -- definitions are not unfolded, and stay an error. prelude.caseFold, which
 -- is a recursive definition of the lawspec.text unit, is the CaseFold helper
 -- here instead, in the restriction and in each definition it unfolds: the
--- same mapping, which the runtimes that list it apply from their own table.
+-- same mapping, which every runtime applies from its own copy of the table.
 -- ref:DEC-restriction-case-fold
 inlineFieldDefinitions :: Source.SourceContext -> [C.DataDeclaration] -> Int -> S.Unit -> S.Unit
 inlineFieldDefinitions context headers bits unit = structured{S.dataTypes=map declaration (S.dataTypes structured)}

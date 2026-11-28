@@ -178,14 +178,6 @@ maskedFailureTargets = maskedRenderingTargets ++ ["kotlin", "scala", "groovy", "
 runtimePrimitiveTargets :: [String]
 runtimePrimitiveTargets = ["java", "javascript", "python", "typescript"]
 
--- | The targets whose runtime's schema has the case-fold table a field
--- restriction that calls prelude.caseFold is checked with: Python's,
--- JavaScript's (for TypeScript too) and Java's (for the JVM languages that
--- run over its model). A program with such a restriction is refused for any
--- other target. ref:DEC-restriction-case-fold
-caseFoldTargets :: [String]
-caseFoldTargets = ["clojure", "groovy", "java", "javascript", "kotlin", "python", "scala", "typescript"]
-
 -- | The targets whose runtime has BLAKE3 (hash, keyed hash and key
 -- derivation), which maskDigest and maskHash are defined by: every target.
 -- Go calls goforge.dev/blake3sum; each other runtime has its own
