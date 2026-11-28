@@ -466,6 +466,9 @@ data Builtin = Length | IsPresent | PresentValue | RealPart | ImaginaryPart
   -- valid() removes them before it matches (LawSpec.Formats): what the
   -- rfc822Address format matches. ref:DEC-email-format
   | Rfc822Uncommented
+  -- A Text's UTF-16 encoding, as Utf16Text: what a host whose strings are
+  -- UTF-16 (Java, JavaScript, .NET) counts and indexes. ref:DEC-text-utf16
+  | Utf16
   -- BLAKE3-256 in its three modes, each 32 bytes: blake3 bytes; blake3Keyed
   -- key bytes, whose key is 32 bytes (the audit of a definition requires
   -- that proved where it is called); blake3DeriveKey context material. The
@@ -897,6 +900,7 @@ builtinName Range = "range"
 builtinName Octets = "octets"
 builtinName BytesOf = "bytesOf"
 builtinName Utf8 = "utf8"
+builtinName Utf16 = "utf16"
 builtinName TextOf = "textOf"
 builtinName Join = "join"
 builtinName Split = "split"

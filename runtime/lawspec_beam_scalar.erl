@@ -959,6 +959,9 @@ helper(<<"range">>, [Lo, Hi], _, _) when is_integer(Lo), is_integer(Hi) ->
 helper(<<"octets">>, [B], _, _) when is_binary(B) -> binary_to_list(B);
 helper(<<"bytesOf">>, [Xs], _, _) when is_list(Xs) -> list_to_binary(Xs);
 helper(<<"utf8">>, [T], _, _) when is_binary(T) -> T;
+helper(<<"utf16">>, [T], _, _) when is_binary(T) ->
+    Units = unicode:characters_to_binary(T, utf8, {utf16, big}),
+    {ls_raw, <<"Utf16Text">>, [U || <<U:16>> <= Units]};
 helper(<<"textOf">>, [N], _, _) when is_integer(N) -> integer_to_binary(N);
 helper(<<"join">>, [Separator, Parts], _, _) when is_binary(Separator), is_list(Parts) ->
     iolist_to_binary(lists:join(Separator, Parts));

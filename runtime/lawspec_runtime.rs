@@ -4423,6 +4423,7 @@ fn sequence_helper(name: &str, args: &[Value]) -> Result<Option<Value>>
                 .collect::<Result<Vec<u8>>>()?,
         ),
         ("utf8", [Text(t)]) => Bytes(t.as_bytes().to_vec()),
+        ("utf16", [Text(t)]) => Utf16Text(t.encode_utf16().collect()),
         ("textOf", [Integer(n)]) => Text(n.to_string()),
         ("join", [Text(separator), List(parts)]) => Text(
             parts

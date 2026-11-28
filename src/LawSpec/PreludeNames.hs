@@ -52,7 +52,7 @@ simplePreludeHelpers =
 
 sequencePreludeHelpers :: [(String,C.Builtin)]
 sequencePreludeHelpers =
-  [("octets",C.Octets),("bytesOf",C.BytesOf),("utf8",C.Utf8),("textOf",C.TextOf),("join",C.Join)
+  [("octets",C.Octets),("bytesOf",C.BytesOf),("utf8",C.Utf8),("utf16",C.Utf16),("textOf",C.TextOf),("join",C.Join)
   ,("split",C.Split),("trim",C.Trim),("words",C.Words),("lines",C.Lines)
   ,("isUnicodeWhitespace",C.IsUnicodeWhitespace),("trimAsciiControl",C.TrimAsciiControl)
   ,("rfc822Uncommented",C.Rfc822Uncommented),(restrictionCaseFold,C.CaseFold)

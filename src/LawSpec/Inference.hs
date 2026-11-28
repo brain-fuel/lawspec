@@ -936,6 +936,7 @@ builtin env n args
   | n == "octets", [b] <- args = checkExpr env (Named "Bytes") b >> pure (Applied "List" (Named "UInt8"))
   | n == "bytesOf", [xs] <- args = checkExpr env (Applied "List" (Named "UInt8")) xs >> pure (Named "Bytes")
   | n == "utf8", [t] <- args = checkExpr env (Named "Text") t >> pure (Named "Bytes")
+  | n == "utf16", [t] <- args = checkExpr env (Named "Text") t >> pure (Named "Utf16Text")
   | n == "textOf", [x] <- args = do
       t <- infer env x >>= resolve
       unless (case t of Named name -> isInteger name; _ -> False)
@@ -1249,7 +1250,7 @@ typedExpressionWithSchemesContext context declarations bits env e = do
 fixedSignatures :: [(String, [Type])]
 fixedSignatures =
   [ ("prelude.octets", [Named "Bytes"]), ("prelude.bytesOf", [Applied "List" (Named "UInt8")])
-  , ("prelude.utf8", [Named "Text"]), ("prelude.join", [Named "Text", Applied "List" (Named "Text")])
+  , ("prelude.utf8", [Named "Text"]), ("prelude.utf16", [Named "Text"]), ("prelude.join", [Named "Text", Applied "List" (Named "Text")])
   , ("prelude.split", [Named "Text", Named "Text"]), ("prelude.trim", [Named "Text"])
   , ("prelude.isUnicodeWhitespace", [Named "Text"]), ("prelude.trimAsciiControl", [Named "Text"])
   , ("prelude.words", [Named "Text"]), ("prelude.lines", [Named "Text"])

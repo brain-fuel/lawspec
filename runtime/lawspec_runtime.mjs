@@ -1314,6 +1314,7 @@ const sequenceHelpers = {
   octets: ([b]) => Array.from(b),
   bytesOf: ([xs]) => Uint8Array.from(xs, o => Number(o)),
   utf8: ([t]) => new TextEncoder().encode(t),
+  utf16: ([t]) => new Raw('Utf16Text', utf16Units(t)),
   textOf: ([n]) => String(n),
   join: ([separator, parts]) => parts.join(separator),
   split: ([separator, text]) => splitText(separator, text),
@@ -1373,6 +1374,14 @@ function isUnicodeWhitespaceText(text)
 }
 
 // The text without the code points up to U+0020 at its two ends.
+// A JavaScript string is already UTF-16: its units are its char codes.
+function utf16Units(text)
+{
+  const units = [];
+  for (let i = 0; i < text.length; i++) units.push(text.charCodeAt(i));
+  return units;
+}
+
 function trimAsciiControlText(text)
 {
   let start = 0;

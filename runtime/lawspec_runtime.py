@@ -1397,6 +1397,17 @@ def _text_case_fold(text):
             )
         _CASE_FOLD = folds
     return "".join(_CASE_FOLD.get(character, character) for character in text)
+def _text_utf16(text):
+    """The UTF-16 units of a text: a supplementary code point is two."""
+    units = []
+    for character in text:
+        point = ord(character)
+        if point < 0x10000:
+            units.append(point)
+        else:
+            point -= 0x10000
+            units.extend((0xD800 + (point >> 10), 0xDC00 + (point & 0x3FF)))
+    return tuple(units)
 
 
 def _text_words(text):
@@ -1421,6 +1432,7 @@ _SEQUENCE_HELPERS = {
     "octets": lambda b: list(b),
     "bytesOf": lambda xs: bytes(xs),
     "utf8": lambda t: t.encode("utf-8"),
+    "utf16": lambda t: Raw("Utf16Text", _text_utf16(t)),
     "textOf": lambda n: str(n),
     "join": lambda separator, parts: separator.join(parts),
     "split": lambda separator, text: _text_split(separator, text),
