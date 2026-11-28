@@ -113,6 +113,9 @@
         "path": "how-to/install-maven.md"
       },
       {
+        "path": "how-to/install-python.md"
+      },
+      {
         "path": "how-to/install-gradle.md"
       },
       {

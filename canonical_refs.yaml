@@ -894,6 +894,10 @@ REQ-jvm-host:
   kind: requirement
   title: On the JVM, the launcher runs only the binary and Canon its manifest records, passing arguments, exit codes and terminal through and writing only to its cache, and the Maven and Gradle plugins expose every command and wire generation into the build.
   locator: docs/how-to/install-maven.md
+REQ-python-host:
+  kind: requirement
+  title: The pip package's launcher runs only the executable and Canon its platform wheel bundles, passing arguments, working directory, environment, streams and exit code through, and the wheels and sdist build byte for byte the same from the release's archives.
+  locator: docs/how-to/install-python.md
 
 lean-heartbeats:
   kind: article

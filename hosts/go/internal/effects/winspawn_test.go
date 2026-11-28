@@ -17,6 +17,10 @@ func existing(files ...string) func(string) bool {
 	}
 }
 
+// A bare command name is searched in the working directory and then each
+// `PATH` entry, trying every `PATHEXT` extension, so `mvn` finds `mvn.cmd`
+// and is flagged as a batch file. The test also checks the search order.
+// ref:REQ-go-host
 func TestResolveWindowsCommandFindsBatchFilesThroughPathext(t *testing.T) {
 	environment := []string{`Path=C:\tools;C:\maven\bin`, `PATHEXT=.COM;.EXE;.BAT;.CMD`}
 	got := resolveWindowsCommand("mvn", environment, "C:/work", existing("C:/maven/bin/mvn.cmd"))
@@ -33,6 +37,10 @@ func TestResolveWindowsCommandFindsBatchFilesThroughPathext(t *testing.T) {
 	}
 }
 
+// The working directory is searched first unless
+// `NoDefaultCurrentDirectoryInExePath` is set. A name without an extension is
+// never tried bare, and a name with one is tried as written.
+// ref:REQ-go-host
 func TestResolveWindowsCommandWorkingDirectoryRules(t *testing.T) {
 	environment := []string{`PATH=C:\tools`}
 	here := resolveWindowsCommand("go", environment, "C:/work", existing("C:/work/go.exe", "C:/tools/go.exe"))
@@ -55,6 +63,10 @@ func TestResolveWindowsCommandWorkingDirectoryRules(t *testing.T) {
 	}
 }
 
+// A command given as a path is looked up there and not on `PATH`, with
+// relative paths resolved against the working directory. A command that is
+// not found reports where it looked.
+// ref:REQ-go-host
 func TestResolveWindowsCommandExplicitPaths(t *testing.T) {
 	got := resolveWindowsCommand("/C:/canon/canon.exe", nil, "C:/work", existing("C:/canon/canon.exe"))
 	if !got.Found || got.File != "C:/canon/canon.exe" {
@@ -70,6 +82,10 @@ func TestResolveWindowsCommandExplicitPaths(t *testing.T) {
 	}
 }
 
+// Arguments passed to a batch file are quoted so `cmd.exe` takes them
+// literally: spaces, quotes, trailing backslashes, metacharacters and `%` are
+// escaped, and arguments with a newline, carriage return or NUL are refused.
+// ref:REQ-go-host
 func TestQuoteBatchArgument(t *testing.T) {
 	cases := map[string]string{
 		"plain":        "plain",
@@ -100,6 +116,10 @@ func TestQuoteBatchArgument(t *testing.T) {
 	}
 }
 
+// The command line for a batch file is the quoted script followed by the
+// quoted arguments. A script path containing `%` or a quote, and a line over
+// the length limit, are refused.
+// ref:REQ-go-host
 func TestBatchCommandLine(t *testing.T) {
 	line, err := batchCommandLine(`C:\maven\bin\mvn.cmd`, []string{"-q", "a b", "-Dk=v"})
 	if err != nil || line != `"C:\maven\bin\mvn.cmd" -q "a b" "-Dk=v"` {
@@ -115,6 +135,9 @@ func TestBatchCommandLine(t *testing.T) {
 	}
 }
 
+// A batch file is run through `ComSpec` as `cmd.exe /e:ON /v:OFF /d /s /c`
+// with the resolved script and its arguments, not started directly.
+// ref:REQ-go-host
 func TestWindowsInvocationOfBatchFile(t *testing.T) {
 	environment := []string{`PATH=C:\maven\bin`, `ComSpec=C:\Windows\System32\cmd.exe`}
 	plan, err := windowsInvocationOf([]string{"mvn", "-q", "a b"}, environment, "C:/work", existing("C:/maven/bin/mvn.cmd"))
@@ -127,6 +150,10 @@ func TestWindowsInvocationOfBatchFile(t *testing.T) {
 	}
 }
 
+// An `.exe` is started directly with its arguments. An empty `ComSpec` falls
+// back to the system `cmd.exe`. A missing program gives an ENOENT-style
+// not-found error, and a bad argument gives a different error.
+// ref:REQ-go-host
 func TestWindowsInvocationOfExecutableAndMissing(t *testing.T) {
 	environment := []string{`PATH=C:\tools`, `SystemRoot=C:\Windows`}
 	plan, err := windowsInvocationOf([]string{"z3", "-version"}, environment, "C:/work", existing("C:/tools/z3.exe"))

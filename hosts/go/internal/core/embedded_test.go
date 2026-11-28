@@ -5,6 +5,9 @@ import (
 	"testing"
 )
 
+// An embedded core whose SHA-256 matches the recorded digest is returned
+// as it is, and reported as embedded.
+// ref:REQ-go-host ref:DEC-go-core-download
 func TestVerifyEmbeddedAcceptsTheRecordedCore(t *testing.T) {
 	wasm := []byte("a core")
 	got, embedded, err := verifyEmbedded(wasm, digest(wasm))
@@ -13,6 +16,10 @@ func TestVerifyEmbeddedAcceptsTheRecordedCore(t *testing.T) {
 	}
 }
 
+// An embedded core that does not match the recorded digest is refused, and
+// the error names SHA-256 and `build-go-host.sh` so the reader knows how to
+// rebuild the host.
+// ref:REQ-go-host ref:DEC-go-core-download
 func TestVerifyEmbeddedRefusesAnotherCore(t *testing.T) {
 	got, embedded, err := verifyEmbedded([]byte("another core"), digest([]byte("a core")))
 	if err == nil || !embedded || got != nil {

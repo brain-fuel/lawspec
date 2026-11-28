@@ -195,13 +195,15 @@ async function setup(target)
   else if (target === 'go')
     // circl by version: a project scaffolded without crypto does not require it,
     // but the suites that import lawspec.crypto or lawspec.network do.
+    // blake3sum by version: a project scaffolded before the digest masks does
+    // not require it, and the scaffold restores only missing files.
     await run(
       'go',
       [
         'mod',
         'download',
         'pgregory.net/rapid',
-        'goforge.dev/blake3sum',
+        'goforge.dev/blake3sum@v1.0.0',
         'github.com/cloudflare/circl@v1.6.5',
       ],
       root,

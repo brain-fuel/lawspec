@@ -192,6 +192,11 @@ const withoutCanonPatch = text =>
     /(\\?"version\\?": ?\\?")(\d+\.\d+)\.\d+(\\?")/g,
     '$1$2.x$3',
   );
+// Where each host found its Canon: the native CLI's bundle, the npm host's
+// installed package, the Go host's LAWSPEC_CANON or the JVM host's cache.
+// doctor reports the same provider kind on every host.
+const withoutCanonSource = text =>
+  text.replace(/(Canon provider: \w+) \([^)]*\)/g, '$1 (<source>)');
 // What a native test run prints and records that differs between any two
 // runs: go test's and Rapid's timings, go test -json's event times, a
 // panic's addresses and goroutine numbers, and when each attempt ran.
@@ -2081,11 +2086,17 @@ const cases = [
   ['program-test', 'haskell', [['test'], ['test', '--json']]],
   // lawspec doctor: toolchain probes through spawn and poll, the compiler
   // cache probe, and generation that waits for a ready toolchain.
-  ['doctor', 'haskell', [['doctor'], ['doctor', '--json']]],
+  [
+    'doctor',
+    'haskell',
+    [['doctor'], ['doctor', '--json']],
+    {normalise: withoutCanonSource},
+  ],
   [
     'doctor-artifacts',
     'artifacts',
     [['doctor'], ['doctor', '--json'], ['doctor', '--no-cache'], ['doctor', '--target', 'yaml']],
+    {normalise: withoutCanonSource},
   ],
   ['doctor-go', 'go', [['doctor'], ['doctor', '--json']], {requires: ['go']}],
   [

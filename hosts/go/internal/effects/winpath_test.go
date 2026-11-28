@@ -2,6 +2,10 @@ package effects
 
 import "testing"
 
+// On Windows, native paths (drive letters, backslashes, UNC shares) become
+// the core's `/C:/...` form, and core paths convert back to forward-slash
+// native paths. Long-path prefixes and relative paths are handled too.
+// ref:REQ-go-host ref:DEC-host-effect-abi
 func TestCorePathAndNativePathOnWindows(t *testing.T) {
 	cases := []struct{ native, core string }{
 		{`C:\Users\me\project`, "/C:/Users/me/project"},
@@ -33,6 +37,9 @@ func TestCorePathAndNativePathOnWindows(t *testing.T) {
 	}
 }
 
+// On Linux, macOS and FreeBSD both conversions return the path unchanged,
+// even when it looks like a Windows path.
+// ref:REQ-go-host ref:DEC-host-effect-abi
 func TestPathsAreUntouchedElsewhere(t *testing.T) {
 	for _, goos := range []string{"linux", "darwin", "freebsd"} {
 		for _, file := range []string{"/a/b", `/C:/x`, `C:\x`} {
@@ -43,6 +50,10 @@ func TestPathsAreUntouchedElsewhere(t *testing.T) {
 	}
 }
 
+// Path normalisation collapses `..`, `.` and repeated or trailing
+// separators, and refuses relative and drive-relative paths. It follows the
+// Windows rules on Windows and the POSIX rules elsewhere.
+// ref:REQ-go-host ref:DEC-host-effect-abi
 func TestNormalPath(t *testing.T) {
 	cases := []struct {
 		goos, in, want string
@@ -67,6 +78,10 @@ func TestNormalPath(t *testing.T) {
 	}
 }
 
+// Windows error codes map to the core's error kinds (not found, already
+// exists, permission denied, not a directory, directory not empty), and an
+// unknown code maps to no kind.
+// ref:REQ-go-host ref:DEC-host-effect-abi
 func TestWindowsKind(t *testing.T) {
 	cases := map[uintptr]string{
 		2: kindNotFound, 3: kindNotFound, 183: kindAlreadyExists, 80: kindAlreadyExists,

@@ -10,6 +10,7 @@ import (
 
 // With the embedcore tag the executable carries the recorded core and
 // needs neither a cache nor the network.
+// ref:REQ-go-host ref:DEC-go-core-download
 func TestEmbeddedCoreIsTheRecordedOne(t *testing.T) {
 	wasm, embedded, err := Embedded()
 	if err != nil || !embedded {

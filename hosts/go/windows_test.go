@@ -5,6 +5,10 @@ import (
 	"testing"
 )
 
+// The Canon discovery record sent to the core has its native Windows paths
+// converted to the `/C:/...` form on Windows, and is left unchanged on
+// Linux.
+// ref:REQ-go-host ref:DEC-native-canon
 func TestCanonForCoreConvertsPathsOnWindowsOnly(t *testing.T) {
 	canon := map[string]any{"found": map[string]any{
 		"os":       "windows",

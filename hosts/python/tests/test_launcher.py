@@ -14,13 +14,23 @@ from tests.support import launcher
 
 
 class LayoutTest(unittest.TestCase):
+    """Where the bundled files are, for each platform's path rules."""
+
     def test_posix(self):
+        """On POSIX the executable, Canon bundle and resources sit directly
+        under the native directory, and the executable is `lawspec`.
+        ref:REQ-python-host
+        """
         layout = launcher.Layout("/p/_native", False, posixpath)
         self.assertEqual(layout.executable, "/p/_native/lawspec")
         self.assertEqual(layout.canon, "/p/_native/canon")
         self.assertEqual(layout.resources, "/p/_native/resources")
 
     def test_windows_paths_use_ntpath(self):
+        """On Windows the paths use backslashes, even with spaces in the
+        directory, and the executable is `lawspec.exe`.
+        ref:REQ-python-host
+        """
         root = "C:\\Users\\Ada Lovelace\\AppData\\Roaming\\Python\\_native"
         layout = launcher.Layout(root, True, ntpath)
         self.assertEqual(layout.executable, root + "\\lawspec.exe")
@@ -28,6 +38,9 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(layout.resources, root + "\\resources")
 
     def test_a_windows_executable_is_not_posix_named(self):
+        """The Windows executable name does not end in plain `lawspec`.
+        ref:REQ-python-host
+        """
         self.assertFalse(
             launcher.Layout("C:\\n", True, ntpath).executable.endswith(
                 "lawspec"
@@ -35,6 +48,10 @@ class LayoutTest(unittest.TestCase):
         )
 
     def test_command_passes_every_argument_unchanged(self):
+        """`command` puts the executable first and keeps every argument as
+        given, including spaces, empty strings, non-ASCII text and `$HOME`.
+        ref:REQ-python-host
+        """
         layout = launcher.Layout("/n", False, posixpath)
         arguments = ["check", "a b.lawspec", "--flag=x y", "", "é", "$HOME"]
         self.assertEqual(
@@ -43,10 +60,17 @@ class LayoutTest(unittest.TestCase):
 
 
 class EnvironmentTest(unittest.TestCase):
+    """The environment variables the launcher adds."""
+
     def layout(self):
+        """Returns a POSIX layout rooted at `/n`."""
         return launcher.Layout("/n", False, posixpath)
 
     def test_sets_both_when_bundled(self):
+        """`LAWSPEC_CANON` and `LAWSPEC_RESOURCES` are both set when both are
+        bundled.
+        ref:REQ-python-host
+        """
         added = launcher.environment(self.layout(), {}, lambda p: True)
         self.assertEqual(
             added,
@@ -54,6 +78,10 @@ class EnvironmentTest(unittest.TestCase):
         )
 
     def test_omits_what_is_not_bundled(self):
+        """A variable is left out when its directory is not bundled, so nothing
+        is added when neither is.
+        ref:REQ-python-host
+        """
         added = launcher.environment(
             self.layout(), {}, lambda p: p.endswith("resources")
         )
@@ -63,6 +91,9 @@ class EnvironmentTest(unittest.TestCase):
         )
 
     def test_never_overrides_the_callers(self):
+        """A value the caller already set for either variable is kept.
+        ref:REQ-python-host
+        """
         added = launcher.environment(
             self.layout(),
             {"LAWSPEC_CANON": "/mine", "LAWSPEC_RESOURCES": "/mine"},
@@ -76,6 +107,12 @@ class RunTest(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "the fake executable is a shell script")
     def test_end_to_end_with_a_fake_executable(self):
+        """Runs `main` in a child process against a fake shell-script
+        executable. The script sees both variables and the arguments, its
+        error output is passed through, and its exit code 7 is the child's
+        exit code.
+        ref:REQ-python-host
+        """
         with tempfile.TemporaryDirectory() as tmp:
             native = os.path.join(tmp, "_native")
             os.makedirs(os.path.join(native, "canon"))
@@ -121,6 +158,10 @@ class RunTest(unittest.TestCase):
             self.assertEqual(result.stderr.decode(), "err\n")
 
     def test_missing_executable_is_a_clear_error(self):
+        """With no bundled executable, `main` writes a message that says it is
+        missing and exits with code 127.
+        ref:REQ-python-host
+        """
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(sys, "stderr") as stderr,
@@ -134,6 +175,10 @@ class RunTest(unittest.TestCase):
             )
 
     def test_windows_runs_a_child_and_passes_its_exit_code(self):
+        """On Windows `main` starts a child process and exits with its code, and
+        never calls `execve`.
+        ref:REQ-python-host
+        """
         with tempfile.TemporaryDirectory() as tmp:
             open(os.path.join(tmp, "lawspec.exe"), "w").close()
             with (
@@ -152,6 +197,10 @@ class RunTest(unittest.TestCase):
             )
 
     def test_posix_replaces_the_process(self):
+        """On POSIX `main` calls `execve` with the executable, the arguments and
+        an environment dictionary.
+        ref:REQ-python-host
+        """
         with tempfile.TemporaryDirectory() as tmp:
             open(os.path.join(tmp, "lawspec"), "w").close()
             with mock.patch.object(launcher.os, "execve") as execve:
