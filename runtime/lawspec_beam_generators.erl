@@ -353,7 +353,10 @@ accepted(V, T, S) ->
 %% finite budget terminates for recursive types without assuming a base case.
 %% ref:DEC-structural-size-budget
 minimum(_, _, Limit) when Limit < 1 -> none;
-minimum(T, S, Limit) ->
+minimum(T, Seeded, Limit) ->
+    %% A minimum cost never reads the witness seeds, and keying on them would
+    %% hash every witness part on each lookup.
+    S = maps:remove(lawspec_seeds, Seeded),
     Key = {T, S, Limit},
     Cache =
         case get({?MODULE, minimum}) of

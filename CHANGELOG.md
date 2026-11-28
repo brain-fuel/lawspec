@@ -101,6 +101,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   elimination order and the same verdicts. On a 6-unit, 13,230-line project
   a cold native `generate` went from 4,323 s to 876 s, writing the same 207
   files; peak memory rose from 5.1 GB to 6.3 GB.
+- On BEAM, generating values of a restricted recursive type with witnesses is
+  fast again. Since 0.35.0 the cache of each type's minimum size was keyed on
+  every witness part the generator seeds from, which it never reads, so each
+  lookup hashed them all: a 65-level witness took 2.9 s instead of 0.4 s.
 
 ## [0.36.4] - 2026-11-24
 
