@@ -6,4 +6,4 @@ package core
 const Version = "0.36.5"
 
 // SHA256 is the core's (host-core.wasm's) SHA-256, in lowercase hexadecimal.
-const SHA256 = "27c94977d840bbcb9901820434e9765f7e8cc75f77557101f6355491a868ca9c"
+const SHA256 = "dccda38ee6720738aad26ca29ee51a21646dec8870a1b27431629df451ffdf24"
