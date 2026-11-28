@@ -261,18 +261,20 @@ recordRuleBinder = "lawspecRecordRules"
 --   * `p unless absent` is a call of 'unlessAbsentMarker' on p;
 --   * `as name with message "m"` wraps its restriction in a call of
 --     'ruleMessageMarker' on the text m;
---   * `blank means absent` is a conjunct 'blankMeansAbsentMarker' among the
+--   * `blank means absent` (`blank ASCII means absent`) is a conjunct
+--     'blankMeansAbsentMarker' ('blankAsciiMeansAbsentMarker') among the
 --     record's rules on its last field;
 --   * a field's `reported as "name"` is a refinement of the field under
 --     'reportedBinder' whose predicate calls 'reportedPrefix' ++ name.
 --
 -- ref:DEC-rule-names-and-absence
-absentMarker, requiredMarker, unlessAbsentMarker, ruleMessageMarker, blankMeansAbsentMarker, reportedPrefix, reportedBinder :: String
+absentMarker, requiredMarker, unlessAbsentMarker, ruleMessageMarker, blankMeansAbsentMarker, blankAsciiMeansAbsentMarker, reportedPrefix, reportedBinder :: String
 absentMarker = "lawspec.absent"
 requiredMarker = "lawspec.required"
 unlessAbsentMarker = "lawspec.unless-absent"
 ruleMessageMarker = "lawspec.rule-message"
 blankMeansAbsentMarker = "lawspec.blank-means-absent"
+blankAsciiMeansAbsentMarker = "lawspec.blank-ascii-means-absent"
 reportedPrefix = "lawspec.reported-as:"
 reportedBinder = "lawspecReported"
 

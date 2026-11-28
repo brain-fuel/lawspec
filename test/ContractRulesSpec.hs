@@ -633,5 +633,28 @@ test_namedRulesAndAbsentValues = describe "named rules and absent values" $ do
     regexMatches absent (map fromEnum " \t\0\x3000") `shouldBe` True
     regexMatches absent (map fromEnum " a ") `shouldBe` False
     regexMatches shape (map fromEnum "GB123456") `shouldBe` True
+  it "count U+00A0 as present under blank ASCII means absent and as absent under the default" $ do
+    let Right unicode = parseRegex blankText
+        Right ascii = parseRegex asciiText
+    regexMatches unicode (map fromEnum "\xA0") `shouldBe` True
+    regexMatches ascii (map fromEnum "\xA0") `shouldBe` False
+    regexMatches ascii (map fromEnum " \t\0\x1F\DEL") `shouldBe` True
+    regexMatches ascii [] `shouldBe` True
+    take 5 (regexSamples 5 ascii) `shouldSatisfy` all (all (\c -> c <= ' ' || c == '\DEL'))
+    let record variant = [ "type Note is a record{title :: (v :: Text where v is required), body :: (v :: Text where prelude.length v <= 3)}"
+                         , "  " ++ variant, "end type", "function f (d :: NoteDraft) -> Bool is violationsOfNote d = [] end function" ]
+        elaborated variant = case check (record variant) of
+          Left diagnostics -> Left (concatMap message diagnostics)
+          Right (units, _) -> Right ( show [declaration | declaration <- dataTypes (probe units), dataTypeName declaration == "Note"]
+                                    , [contractRuleMessage rule | rule <- concatMap contractRules (recordContracts (probe units)), contractRuleId rule == "title.required"] )
+    case (elaborated "blank ASCII means absent", elaborated "blank means absent") of
+      (Right (asciiShown, asciiMessages), Right (unicodeShown, _)) -> do
+        asciiShown `shouldSatisfy` isInfixOf (show asciiText)
+        asciiShown `shouldSatisfy` (not . isInfixOf (show blankText))
+        unicodeShown `shouldSatisfy` isInfixOf (show blankText)
+        asciiMessages `shouldBe` ["title is required (absent means a Maybe that is Absent, or a text that is empty or holds only spaces and ASCII control characters (U+0000 to U+001F, U+007F))"]
+      other -> expectationFailure (show other)
+    refused (record "blank ASCII means absent\n  blank means absent") "a record says blank means absent once"
   where
     blankText = "[" ++ ['\0'] ++ "- \x7F\x85\xA0\x1680\x2000-\x200A\x2028\x2029\x202F\x205F\x3000]*"
+    asciiText = "[" ++ ['\0'] ++ "- \x7F]*"

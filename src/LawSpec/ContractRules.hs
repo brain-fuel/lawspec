@@ -299,7 +299,13 @@ data Rule = Rule
 -- | What absent means, in so many words, for messages and diagnostics.
 -- ref:DEC-rule-names-and-absence
 absentMeaning :: String
-absentMeaning = "absent means a Maybe that is Absent, or a text that is empty or holds only white space and control characters"
+absentMeaning = absentMeaningFor False
+
+-- | The same, for the record's choice of blank: ASCII only, or the default.
+absentMeaningFor :: Bool -> String
+absentMeaningFor ascii
+  | ascii = "absent means a Maybe that is Absent, or a text that is empty or holds only spaces and ASCII control characters (U+0000 to U+001F, U+007F)"
+  | otherwise = "absent means a Maybe that is Absent, or a text that is empty or holds only white space and control characters"
 
 -- | The characters a blank text holds: the ASCII controls (U+0000 to
 -- U+001F, U+007F), the space, and the other characters Unicode gives the
@@ -311,6 +317,15 @@ absentMeaning = "absent means a Maybe that is Absent, or a text that is empty or
 blankRegex :: String
 blankRegex = "[" ++ ['\0'] ++ "- \x7F\x85\xA0\x1680\x2000-\x200A\x2028\x2029\x202F\x205F\x3000]*"
 
+-- | The ASCII-only blank of `blank ASCII means absent`: the ASCII controls
+-- (U+0000 to U+001F, tab among them, and U+007F) and the space, nothing
+-- else; U+00A0 is not blank here. ref:DEC-rule-names-and-absence
+blankAsciiRegex :: String
+blankAsciiRegex = "[" ++ ['\0'] ++ "- \x7F]*"
+
+blankRegexFor :: Bool -> String
+blankRegexFor ascii = if ascii then blankAsciiRegex else blankRegex
+
 -- | Whether a value of the type can be absent: a text, or a Maybe.
 canBeAbsent :: Type -> Bool
 canBeAbsent ty = case baseType ty of
@@ -320,16 +335,16 @@ canBeAbsent ty = case baseType ty of
 
 -- | The test that a value of the type is absent: a Maybe that is Absent, or
 -- whose payload is absent; a text that is blank.
-absentAt :: Type -> Expr -> Expr
-absentAt ty subject = case baseType ty of
-  Named "Text" -> call "prelude.regexMatches" [StringLit blankRegex, subject]
+absentAt :: Bool -> Type -> Expr -> Expr
+absentAt ascii ty subject = case baseType ty of
+  Named "Text" -> call "prelude.regexMatches" [StringLit (blankRegexFor ascii), subject]
   -- A Maybe of a type that is never absent is absent when it is Absent.
   Applied "Maybe" inner | not (canBeAbsent inner) -> Binary "==" subject (ConstructLit "Absent" [])
   Applied "Maybe" inner ->
     let payload = head [candidate | n <- [0 :: Int ..], let candidate = "lawspecPayload" ++ replicate n '_', candidate `notElem` exprVars subject]
     in MatchExpr subject
       [ MatchBranch "Maybe::Absent" [] (BoolLit True)
-      , MatchBranch "Maybe::Present" [payload] (absentAt inner (Var payload)) ]
+      , MatchBranch "Maybe::Present" [payload] (absentAt ascii inner (Var payload)) ]
   _ -> BoolLit False
 
 -- | A restriction's markers of name and message, and what they mark.
@@ -358,12 +373,13 @@ resolveRecord :: DataTypeDeclaration -> Either String (DataTypeDeclaration, [(St
 resolveRecord declaration = do
   let fields = concat [dataConstructorFields constructor | constructor <- dataTypeConstructors declaration]
       reported = [(label, wire) | (label, ty) <- fields, Just wire <- [reportedName ty]]
-      blank = (blankMeansAbsentMarker `isInfixOf` show declaration)
+      ascii = blankAsciiMeansAbsentMarker `isInfixOf` show declaration
+      blank = ascii || blankMeansAbsentMarker `isInfixOf` show declaration
       environment = [(label, baseType ty) | (label, ty) <- fields]
   constructors <- forM (dataTypeConstructors declaration) $ \constructor -> do
     resolved <- forM (dataConstructorFields constructor) $ \(label, ty) ->
       (,) label <$> either (\problem -> Left (dataTypeName declaration ++ ": the field " ++ label ++ ": " ++ problem)) Right
-        (resolveType blank environment (unreported ty))
+        (resolveType ascii blank environment (unreported ty))
     pure constructor { dataConstructorFields = resolved }
   pure (declaration { dataTypeConstructors = constructors }, reported)
   where
@@ -376,27 +392,27 @@ resolveRecord declaration = do
       Refined binder inner predicate | binder == recordRuleBinder -> Refined binder (unreported inner) predicate
       other -> other
 
-resolveType :: Bool -> [(String, Type)] -> Type -> Either String Type
-resolveType blank environment ty = case ty of
+resolveType :: Bool -> Bool -> [(String, Type)] -> Type -> Either String Type
+resolveType ascii blank environment ty = case ty of
   -- A record's rules: their conditions read the fields.
   Refined binder inner predicate | binder == recordRuleBinder -> do
-    inner' <- resolveType blank environment inner
-    predicate' <- traverse (fmap rejoin . mapM (lowered environment) . filter (/= Var blankMeansAbsentMarker) . conjuncts) predicate
+    inner' <- resolveType ascii blank environment inner
+    predicate' <- traverse (fmap rejoin . mapM (lowered ascii environment) . filter (`notElem` [Var blankMeansAbsentMarker, Var blankAsciiMeansAbsentMarker]) . conjuncts) predicate
     pure (case predicate' of
       Just Nothing -> inner'
       Just (Just joined') -> Refined binder inner' (Just joined')
       Nothing -> inner')
   Refined binder inner predicate -> do
-    inner' <- resolveType blank environment inner
+    inner' <- resolveType ascii blank environment inner
     let subject = baseType inner
         scope = (binder, subject) : environment
     predicate' <- traverse (\p -> fmap (fromMaybe (BoolLit True) . rejoin) (mapM (restriction scope binder subject) (conjuncts p))) predicate
     pure (Refined binder inner' predicate')
   -- A Maybe's payload is the field's value when present, so blank means
   -- absent covers its restriction too; a list's items are not covered.
-  Applied "Maybe" inner -> Applied "Maybe" <$> resolveType blank environment inner
-  Applied name inner -> Applied name <$> resolveType False environment inner
-  Application name arguments -> Application name <$> mapM (resolveType False environment) arguments
+  Applied "Maybe" inner -> Applied "Maybe" <$> resolveType ascii blank environment inner
+  Applied name inner -> Applied name <$> resolveType ascii False environment inner
+  Application name arguments -> Application name <$> mapM (resolveType ascii False environment) arguments
   other -> pure other
   where
     rejoin parts = case parts of
@@ -414,7 +430,7 @@ resolveType blank environment ty = case ty of
           covered = if blank && canBeAbsent subject && not required && not explicit
             then underMarkers (Apply (Var unlessAbsentMarker)) conjunct else conjunct
       written <- unlessAt binder subject covered
-      lowered scope written
+      lowered ascii scope written
     -- p unless absent: an absent value meets it, whatever p says.
     unlessAt binder subject expression = case expression of
       Located range inner -> Located range <$> unlessAt binder subject inner
@@ -425,16 +441,16 @@ resolveType blank environment ty = case ty of
         unlessAt binder subject (underMarkers (Apply (Var marker)) inner)
       Apply (Var marker) inner | marker == unlessAbsentMarker ->
         if canBeAbsent subject
-          then Right (Apply (Var marker) (Binary "||" (absentAt subject (Var binder)) inner))
-          else Left ("`unless absent` restricts a value that can be absent, and a value of type " ++ prettyType subject ++ " never is: " ++ absentMeaning)
+          then Right (Apply (Var marker) (Binary "||" (absentAt ascii subject (Var binder)) inner))
+          else Left ("`unless absent` restricts a value that can be absent, and a value of type " ++ prettyType subject ++ " never is: " ++ absentMeaningFor ascii)
       Apply function argument -> Apply <$> unlessAt binder subject function <*> unlessAt binder subject argument
       Binary op left right -> Binary op <$> unlessAt binder subject left <*> unlessAt binder subject right
       Unary op inner -> Unary op <$> unlessAt binder subject inner
       other -> Right other
 
 -- | Each `is absent`, `is required` and `unless absent` written out.
-lowered :: [(String, Type)] -> Expr -> Either String Expr
-lowered environment = go Nothing
+lowered :: Bool -> [(String, Type)] -> Expr -> Either String Expr
+lowered ascii environment = go Nothing
   where
     go subject expression = case expression of
       Located range inner -> Located range <$> go subject inner
@@ -453,8 +469,8 @@ lowered environment = go Nothing
       other -> pure other
     test value = case unlocated value of
       Var name | Just ty <- lookup name environment ->
-        if canBeAbsent ty then Right (absentAt ty value)
-        else Left (name ++ " is of type " ++ prettyType ty ++ ", which is never absent: " ++ absentMeaning)
+        if canBeAbsent ty then Right (absentAt ascii ty value)
+        else Left (name ++ " is of type " ++ prettyType ty ++ ", which is never absent: " ++ absentMeaningFor ascii)
       _ -> Left ("`is absent` and `is required` test a field of the record or the restricted value, not " ++ prettyExpr value)
 
 -- | The conjuncts of a restriction, each without its source span.
@@ -539,8 +555,8 @@ described :: String -> Type -> Expr -> Maybe (String, String)
 described label ty predicate = case predicate of
   _ | Just name <- formatOf label (conjuncts predicate) -> Just (name, "must be " ++ formatDescription name)
   -- x is required, and its spelling not (x is absent). ref:DEC-rule-names-and-absence
-  Unary "!" inner | canBeAbsent ty, stripLocations inner == stripLocations (absentAt ty (Var label)) ->
-    Just ("required", "is required (" ++ absentMeaning ++ ")")
+  Unary "!" inner | canBeAbsent ty, ascii : _ <- [ascii | ascii <- [False, True], stripLocations inner == stripLocations (absentAt ascii ty (Var label))] ->
+    Just ("required", "is required (" ++ absentMeaningFor ascii ++ ")")
   Binary op left right
     | subject left -> comparison op (prettyExpr right)
     | subject right -> comparison (mirrored op) (prettyExpr left)
@@ -615,7 +631,7 @@ unmarked expression = case expression of
 
 -- | The markers the parser leaves for this module. ref:DEC-rule-names-and-absence
 markers :: [String]
-markers = [ruleLabelPrefix, recordRulePrefix, absentMarker, requiredMarker, unlessAbsentMarker, ruleMessageMarker, blankMeansAbsentMarker, reportedPrefix]
+markers = [ruleLabelPrefix, recordRulePrefix, absentMarker, requiredMarker, unlessAbsentMarker, ruleMessageMarker, blankMeansAbsentMarker, blankAsciiMeansAbsentMarker, reportedPrefix]
 
 -- | A declaration with absence written out, where it has a marker.
 resolvedDeclaration :: DataTypeDeclaration -> Either (Maybe Location, String) DataTypeDeclaration

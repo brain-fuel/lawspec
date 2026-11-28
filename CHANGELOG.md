@@ -20,6 +20,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Absent` (or whose payload is absent), or a text that is empty or holds
   only white space and control characters (ASCII controls, the space and
   Unicode's White_Space characters). Generation builds absent values too.
+- A record's `blank ASCII means absent` counts only the space and the ASCII
+  controls (U+0000 to U+001F, U+007F) as blank, for every absence test in
+  the record, so a no-break space (U+00A0) is a present value there; the
+  default `blank means absent` counts it as blank.
 - A record rule's condition may continue on the lines indented further than
   the word `rule`. `lawspec fmt` keeps them, and the VS Code grammar
   highlights the new words.

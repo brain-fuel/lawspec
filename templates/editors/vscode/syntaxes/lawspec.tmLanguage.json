@@ -289,7 +289,7 @@
       }
     },
     {
-      "match": "^[ \\t]*(?:rule\\b|blank[ \\t]+means[ \\t]+absent\\b)|\\b(?:unless[ \\t]+absent|is[ \\t]+(?:absent|required)|reported[ \\t]+as|with[ \\t]+message)\\b",
+      "match": "^[ \\t]*(?:rule\\b|blank[ \\t]+(?:ASCII[ \\t]+)?means[ \\t]+absent\\b)|\\b(?:unless[ \\t]+absent|is[ \\t]+(?:absent|required)|reported[ \\t]+as|with[ \\t]+message)\\b",
       "name": "keyword.other.rule.lawspec"
     },
     {

@@ -114,6 +114,14 @@ is ever absent, and testing one is refused.
 | `x is required` | x is not absent, with the rule suffix `required` |
 | `p unless absent` | `v is absent \|\| p`, with p's id; written after a part of a field's restriction, beside `as` |
 | `blank means absent` | a clause of the record: every part of every restriction of a field that can be absent, and of a `Maybe` field's payload, is `unless absent`, except an explicit `v is required` |
+| `blank ASCII means absent` | the same clause, with an ASCII-only blank: a text is blank when it is empty or holds only the space and the ASCII controls U+0000 to U+001F (tab among them) and U+007F |
+
+The record's clause chooses what blank means for every absence test in the
+record: `is absent`, `is required`, `unless absent` and the clause itself.
+Under `blank ASCII means absent` a no-break space U+00A0, or any other
+character outside ASCII, makes a text present; under `blank means absent`,
+and in a record with neither clause, it is blank. A record says one of the
+two clauses at most.
 
 `blank means absent` leaves the record's own rules as written; they say
 what they mean with `is absent`. A list's items are not covered.

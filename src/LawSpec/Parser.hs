@@ -45,7 +45,7 @@ import qualified Data.Map.Lazy as Lazy
 import qualified Data.Set as S
 import Data.Char (isLower, isUpper, isControl, toUpper, isAlphaNum, isSpace, isDigit)
 import Data.List (uncons, intercalate, isInfixOf, isPrefixOf, nub, mapAccumL)
-import Data.Maybe (fromMaybe, isJust, listToMaybe)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Text.Megaparsec hiding (SourcePos, parse, runParserT, lookAhead)
 import qualified Text.Megaparsec as MP
 import Text.Megaparsec.Char
@@ -1066,10 +1066,10 @@ canonicalRecordP = sourceNode "record-declaration" (const Nothing) $ do
     unless (length (map fst fields) == length (nub (map fst fields))) (fail "duplicate record field")
     clauses <- many ((Left <$> recordRule) <|> (Right <$> blankClause))
     let rules = [rule | Left rule <- clauses]
-        blank = not (null [() | Right () <- clauses])
+        blank = listToMaybe [ascii | Right ascii <- clauses]
     unless (length (map fst rules) == length (nub (map fst rules))) (fail "two rules of a record have the same name")
-    when (length [() | Right () <- clauses] > 1) (fail "a record says blank means absent once")
-    when ((not (null rules) || blank) && null fields) (fail "a record without fields has nothing for a rule to read")
+    when (length [() | Right _ <- clauses] > 1) (fail "a record says blank means absent once")
+    when ((not (null rules) || isJust blank) && null fields) (fail "a record without fields has nothing for a rule to read")
     closeP "type"
     pure (name, parameters, carrying blank rules fields)
   pure (Right (DataTypeDeclaration name parameters [ConstructorDeclaration name fields range []] range Nothing))
@@ -1104,14 +1104,17 @@ canonicalRecordP = sourceNode "record-declaration" (const Nothing) $ do
           predicate <- regionExprFrom (Just column) []
           pure (name, maybe predicate (\text -> Apply (Apply (Var ruleMessageMarker) (StringLit text)) predicate) message)
         -- blank means absent: no restriction of the record but an explicit
-        -- `is required` applies to an absent value. ref:DEC-rule-names-and-absence
-        blankClause = sourceNode "blank-means-absent" (const Nothing)
-          (try (keyword "blank" *> keyword "means") *> keyword "absent")
+        -- `is required` applies to an absent value. blank ASCII means absent
+        -- counts only ASCII characters as blank. ref:DEC-rule-names-and-absence
+        blankClause = sourceNode "blank-means-absent" (const Nothing) $ do
+          ascii <- try (keyword "blank" *> (True <$ keyword "ASCII" <|> pure False) <* keyword "means")
+          keyword "absent"
+          pure ascii
         carrying blank rules fields
-          | null rules && not blank = fields
+          | null rules && isNothing blank = fields
           | otherwise = init fields ++
               [(label, Refined recordRuleBinder ty (Just (foldr1 (Binary "&&")
-                ([Var blankMeansAbsentMarker | blank] ++ [Apply (Var (recordRulePrefix ++ name)) predicate | (name, predicate) <- rules]))))
+                ([Var (if ascii then blankAsciiMeansAbsentMarker else blankMeansAbsentMarker) | Just ascii <- [blank]] ++ [Apply (Var (recordRulePrefix ++ name)) predicate | (name, predicate) <- rules]))))
               | (label, ty) <- [last fields]]
 
 -- | masking Record is field shown as mask ... end masking. A mask is email,

@@ -5,7 +5,10 @@ unit example.validation_absent
 -- the explicit `is required`: absent means a Maybe that is Absent, or a
 -- text that is empty or holds only white space and control characters. A
 -- rule's id is its field's reported name, a dot and the rule's name:
--- parcel_ref is the name a wire format gives parcelRef.
+-- parcel_ref is the name a wire format gives parcelRef. Shelf says `blank
+-- ASCII means absent`: only the space and the ASCII controls (U+0000 to
+-- U+001F, U+007F) count as blank there, so a no-break space (U+00A0) is a
+-- present value in a Shelf and an absent one in a Parcel.
 
 function isExpress (service :: Text) -> Bool is service == "express"
 end function
@@ -62,6 +65,31 @@ law "|a violation reports the field's reported name and the rule's message| is
   definition :
     violationsOfParcel (parcel () with phone = "") = [Violation record{rule = "phone.neededForExpress", field = Present "phone", message = "an express parcel needs a phone number"}]
     and violationsOfParcel (parcel () with parcelRef = "x") = [Violation record{rule = "parcel_ref.shape", field = Present "parcel_ref", message = "parcel_ref must match the regex \"[A-Z]{2}[0-9]{6}\", but was x"}]
+  end definition
+end law
+type Shelf is a record{
+  title :: (v :: Text where v is required),
+  code :: (v :: Text where v matches regex "[A-Z]{3}" as shape)}
+  blank ASCII means absent
+end type
+
+function shelf (u :: Unit) -> ShelfDraft is
+  ShelfDraft record{title = "Garden", code = "GDN"}
+end function
+
+law "|a no-break space is present under blank ASCII means absent and absent under blank means absent| is
+  definition :
+    prelude.violatedRules (violationsOfShelf (shelf () with title = "\xA0")) = []
+    and prelude.violatedRules (violationsOfShelf (shelf () with code = "\xA0")) = ["code.shape"]
+    and prelude.violatedRules (violationsOfParcel (parcel () with recipient = "\xA0")) = ["recipient.required"]
+    and prelude.violatedRules (violationsOfParcel (parcel () with parcelRef = "\xA0")) = []
+  end definition
+end law
+
+law "|the space and the ASCII controls are blank under blank ASCII means absent| is
+  definition :
+    prelude.violatedRules (violationsOfShelf (shelf () with title = " \t\0\x1F\x7F", code = "\r\n")) = ["title.required"]
+    and prelude.violatedRules (violationsOfShelf (shelf () with title = "", code = "")) = ["title.required"]
   end definition
 end law
 end unit
