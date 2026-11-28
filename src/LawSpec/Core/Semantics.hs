@@ -110,6 +110,7 @@ helperValue _ "slice" [SSequence t xs, from, to] = do
       start = clamp i
   pure (SSequence t (take (max start (clamp j) - start) (drop start xs)))
 helperValue _ "utf8" [SSequence "Text" points] = Right (SSequence "Bytes" (concatMap utf8Units points))
+helperValue _ "utf16" [SSequence "Text" points] = Right (SSequence "Utf16Text" (concatMap utf16Units points))
 helperValue _ "textOf" [n] = do
   r <- exactValue n
   pure (textScalar (show (numerator r)))
@@ -142,6 +143,12 @@ utf8Units c
   | c < 0x800 = [0xC0 + c `div` 64, 0x80 + c `mod` 64]
   | c < 0x10000 = [0xE0 + c `div` 4096, 0x80 + (c `div` 64) `mod` 64, 0x80 + c `mod` 64]
   | otherwise = [0xF0 + c `div` 262144, 0x80 + (c `div` 4096) `mod` 64, 0x80 + (c `div` 64) `mod` 64, 0x80 + c `mod` 64]
+
+-- | A code point's UTF-16 units: one, or a surrogate pair above U+FFFF.
+utf16Units :: Int -> [Int]
+utf16Units c
+  | c < 0x10000 = [c]
+  | otherwise = let p = c - 0x10000 in [0xD800 + p `div` 0x400, 0xDC00 + p `mod` 0x400]
 
 -- | White space for trim and words: Unicode's White_Space property, written
 -- out so that every target's runtime uses the same set whatever its own

@@ -6,6 +6,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `prelude.utf16 text`, the UTF-16 encoding of a text as `Utf16Text`, on
+  every target. `prelude.length (prelude.utf16 text)` is what Java's
+  `String.length()`, JavaScript's `length` and .NET's `Length` count, so a
+  law about a length check can hold past U+FFFF, where `prelude.length`
+  counts code points (`DEC-text-utf16`).
+
 ### Changed
 
 - For contributors, LawSpec checks its canonical format with canon 0.2.6, and
@@ -13,6 +21,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reported, informationally, instead of failing the `canon` step, and
   `make canon-diff` (or `lawspec-dev canon check --base <rev>`, `--staged`,
   `--unstaged`) reports only the findings on what changed.
+
+### Fixed
+
+- The text-properties how-to said Java draws only printable ASCII text. It
+  draws code points from U+0000 to U+10FFFF without surrogates, as the other
+  targets do.
 
 ## [0.36.4] - 2026-11-24
 

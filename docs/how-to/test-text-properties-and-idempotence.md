@@ -37,7 +37,7 @@ Each target uses its framework's own string generator:
 
 | Target | Generator |
 | --- | --- |
-| Java | JetCheck `Generator.stringsOf(Generator.asciiPrintableChars())` |
+| Java | JetCheck lists of up to 100 code points from U+0000 to U+10FFFF, without surrogates |
 | Python | Hypothesis `st.text()` |
 | JavaScript, TypeScript | fast-check `fc.string()` |
 | Go | Rapid `rapid.String()` |
@@ -51,7 +51,10 @@ and escaped control characters.
 
 Text values contain Unicode scalar values. Surrogate code points are rejected.
 To test arbitrary UTF-16 units or code points, use `Utf16Text` or
-`CodePointText`; see [primitives](../reference/primitives.md).
+`CodePointText`; see [primitives](../reference/primitives.md). To state what
+a UTF-16 host counts, such as Java's `String.length()`, use
+`prelude.length (prelude.utf16 text)`; see
+[sequences](../reference/language/sequences.md#modelling-a-hosts-length).
 
 ## Check that a function reaches a fixed point
 
