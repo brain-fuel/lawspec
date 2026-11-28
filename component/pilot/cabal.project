@@ -1,5 +1,9 @@
 packages: . ../..
 allow-newer: unicode-data:base
 
+-- As in wasm/cabal.project: GHC 9.14.1's float-inwards pass can miscompile.
+package *
+  ghc-options: -fno-float-in
+
 -- Shared dependency solution; each application keeps independent local outputs.
 import: ../../wasm/cabal.project.freeze

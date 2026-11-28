@@ -105,6 +105,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fast again. Since 0.35.0 the cache of each type's minimum size was keyed on
   every witness part the generator seeds from, which it never reads, so each
   lookup hashed them all: a 65-level witness took 2.9 s instead of 0.4 s.
+- The WebAssembly core and the host component are built with `-fno-float-in`.
+  GHC 9.14.1's float-inwards pass, which builds them, can miscompile: Core
+  Lint finds a binder and its occurrence with different types in the
+  compiler cache's eviction, which runs once the cache passes its budget. The
+  native compilers, built with GHC 9.10.3, were not affected.
 
 ## [0.36.4] - 2026-11-24
 
