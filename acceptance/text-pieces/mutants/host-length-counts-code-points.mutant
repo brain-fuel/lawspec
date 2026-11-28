@@ -1,0 +1,7 @@
+expect: a supplementary character is two units to a host
+@@ examples/specs/text_pieces.lawspec
+<<<<<<<
+  prelude.length (prelude.utf16 text)
+=======
+  prelude.length text
+>>>>>>>

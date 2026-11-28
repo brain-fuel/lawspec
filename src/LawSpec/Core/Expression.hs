@@ -270,6 +270,7 @@ validateExpressionWithRegistry registry bits declarations scope expr@Expr{..} = 
     helperType Octets [b] | expressionTypeOf b == scalarType "Bytes" = Right (Constructor "List" [TypeArgument (scalarType "UInt8")])
     helperType BytesOf [xs] | expressionTypeOf xs == Constructor "List" [TypeArgument (scalarType "UInt8")] = Right (scalarType "Bytes")
     helperType Utf8 [t] | expressionTypeOf t == scalarType "Text" = Right (scalarType "Bytes")
+    helperType Utf16 [t] | expressionTypeOf t == scalarType "Text" = Right (scalarType "Utf16Text")
     helperType TextOf [n] | Constructor name [] <- expressionTypeOf n, isInteger name = Right (scalarType "Text")
     helperType Join [sep, parts] | expressionTypeOf sep == scalarType "Text", expressionTypeOf parts == Constructor "List" [TypeArgument (scalarType "Text")] = Right (scalarType "Text")
     helperType Split [sep, text] | all ((== scalarType "Text") . expressionTypeOf) [sep, text] = Right (Constructor "List" [TypeArgument (scalarType "Text")])

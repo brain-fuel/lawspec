@@ -937,6 +937,10 @@ public enum Scalar {
       }
     case ("utf8", 1):
       if case .text(let t) = values[0] { return .bytes(Array(t.utf8)) }
+    case ("utf16", 1):
+      if case .text(let t) = values[0] {
+        return .raw(kind: "Utf16Text", units: t.utf16.map { Int($0) })
+      }
     case ("textOf", 1):
       if case .int(let n) = values[0] { return .text(n.description) }
     case ("join", 2):

@@ -1640,6 +1640,28 @@ DEC-text-pieces:
   decided: 0.33.0
   refs: [unicode-white-space]
 
+DEC-text-utf16:
+  status: decided
+  question: How does a law state what a host whose strings are UTF-16 counts, such as Java's String.length()?
+  answer: |
+    A built-in beside utf8: utf16 text is the text's UTF-16 encoding as a
+    Utf16Text, one unit for a code point up to U+FFFF and a surrogate pair
+    above it. A Text holds no surrogates, so the encoding is total and
+    well formed. prelude.length of it counts units, so
+    prelude.length (prelude.utf16 t) is Java's, JavaScript's and .NET's
+    length of t, where prelude.length t counts code points, and two
+    Utf16Text values compare unit by unit. Adopter feedback: a law about
+    a maxLength check could not state Java's length past U+FFFF, so parity
+    outside the Basic Multilingual Plane stayed in hand-written tests.
+    A general encoding is preferred to a utf16Length helper: it is one
+    capability that counting and comparing units both use. It is
+    opaque to the proof view, as utf8 is, and the typed fast paths leave a
+    definition that uses it to the reference runtime, since no typed target
+    represents Utf16Text natively.
+  opened: 0.37.0
+  decided: 0.37.0
+  refs: [unicode-utf16, java-string-length, DEC-text-pieces]
+
 DEC-s1j-evaluation-budget:
   status: decided
   question: How should optional compiler law evaluation be bounded?

@@ -489,7 +489,7 @@ auditCollected context declarations constructors bits unit templates = do
       -- (prelude.trim " x ") is then decided as Written "x" is.
       _ | name `elem` T.literalHelpers -> pure (T.Opaque name values)
       -- Sequence helpers are total.
-      _ | name `elem` ["append","slice","take","drop","at","range","octets","bytesOf","utf8","textOf","join","split","trim","words","lines","isUnicodeWhitespace","trimAsciiControl","wrapping","saturating","bounded"] ->
+      _ | name `elem` ["append","slice","take","drop","at","range","octets","bytesOf","utf8","utf16","textOf","join","split","trim","words","lines","isUnicodeWhitespace","trimAsciiControl","wrapping","saturating","bounded"] ->
         pure (T.Sequence values)
       ("size", _, [value]) -> pure (T.Opaque "size" [value])
       _ | name `elem` ["length","real","imag","isNaN","isInfinite","isFinite","isNegativeZero","checked","compare","size","isEmpty","toList"] ->

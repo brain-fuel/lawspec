@@ -828,6 +828,7 @@ helper n args bits = case (n, args) of
   ("octets", [SSequence "Bytes" xs]) -> SList [SInteger "UInt8" (fromIntegral x) | x <- xs]
   ("bytesOf", [SList xs]) -> SSequence "Bytes" [fromIntegral k | SInteger _ k <- xs]
   ("utf8", [SSequence _ t]) -> SSequence "Bytes" (map fromIntegral (B.unpack (TE.encodeUtf8 (T.pack (map chr t)))))
+  ("utf16", [SSequence _ t]) -> SSequence "Utf16Text" (concatMap utf16Units t)
   ("textOf", [SInteger _ k]) -> textScalar (show k)
   ("join", [SSequence _ separator, SList parts]) -> SSequence "Text" (intercalate separator [p | SSequence _ p <- parts])
   ("split", [SSequence _ separator, SSequence _ text]) -> SList (map (SSequence "Text") (splitText separator text))
@@ -7488,6 +7489,12 @@ blake3Scalar :: [Word8] -> Scalar
 blake3Scalar octets = SSequence "Bytes" (map fromIntegral octets)
 
 -- | The text without the code points up to U+0020 at its two ends.
+-- | The UTF-16 units of a code point: two, a surrogate pair, above U+FFFF.
+utf16Units :: Int -> [Int]
+utf16Units c
+  | c < 0x10000 = [c]
+  | otherwise = let p = c - 0x10000 in [0xD800 + p `div` 0x400, 0xDC00 + p `mod` 0x400]
+
 trimAsciiControlText :: [Int] -> [Int]
 trimAsciiControlText = reverse . dropWhile (<= 0x20) . reverse . dropWhile (<= 0x20)
 

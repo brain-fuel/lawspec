@@ -1934,6 +1934,8 @@ public final class LawSpecRuntime
         }
         return new Value("Bytes", List.copyOf(units));
       }
+      case "utf16":
+        return text("Utf16Text", codePointsText(args[0]));
       case "textOf":
         return textValue(((BigInteger) args[0].data).toString());
       case "join":

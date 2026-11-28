@@ -260,6 +260,20 @@ test_languageGapsClose = describe "the language gaps a dependency contract found
         [ "function isEven (n :: Integer) -> Bool is prelude.rem n 2 = 0 end function"
         , "law \"|wrong| is definition : prelude.filter isEven [1, 2] = [1, 2] end definition end law" ]
         `shouldSatisfy` isLeft
+    it "encodes a text as UTF-16, so a law can count what a UTF-16 host counts" $ do
+      evaluated
+        [ "law \"|units| is definition :"
+        , "  prelude.utf16 \"a\\128512\" = utf16([97, 55357, 56832])"
+        , "    and prelude.length (prelude.utf16 \"a\\128512\") = 3 and prelude.length \"a\\128512\" = 2"
+        , "    and prelude.utf16 \"\" = utf16([]) and prelude.length (prelude.utf16 \"\\65535\") = 1"
+        , "end definition end law" ]
+        `shouldSatisfy` isRight
+      evaluated
+        [ "law \"|never fewer units than code points| is definition : for all (text :: Text) =>"
+        , "  prelude.length (prelude.utf16 text) >= prelude.length text end for all end definition end law" ]
+        `shouldSatisfy` isRight
+      evaluated [ "law \"|wrong| is definition : prelude.length (prelude.utf16 \"\\128512\") = 1 end definition end law" ]
+        `shouldSatisfy` isLeft
     it "tests Unicode white space and trims ASCII controls, named for what they do" $ do
       evaluated
         [ "law \"|host text| is definition :"

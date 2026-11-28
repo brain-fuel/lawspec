@@ -350,7 +350,7 @@ proofExpression schema bits = proof
       Helper Blake3Keyed [key, bytes] -> T.keyedBy (proof key) (T.Opaque "blake3Keyed" [proof key, proof bytes])
       Helper builtin values | builtin `elem` [Blake3, Blake3DeriveKey] -> T.Opaque (builtinName builtin) (map proof values)
       Helper Rfc822Uncommented values -> T.Opaque "rfc822Uncommented" (map proof values)
-      Helper builtin values | builtin `elem` [StartsWith, EndsWith, TextContains, RegexMatches, Append, Slice, At, Range, Octets, BytesOf, Utf8, TextOf, Join, Split, Trim, Words, Lines, IsUnicodeWhitespace, TrimAsciiControl] ->
+      Helper builtin values | builtin `elem` [StartsWith, EndsWith, TextContains, RegexMatches, Append, Slice, At, Range, Octets, BytesOf, Utf8, Utf16, TextOf, Join, Split, Trim, Words, Lines, IsUnicodeWhitespace, TrimAsciiControl] ->
         T.Opaque (builtinName builtin) (map proof values)
       Helper IsPresent [value] -> T.IsPresent (proof value)
       Helper PresentValue [value] -> T.PresentValue (proof value)

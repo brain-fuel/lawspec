@@ -49,6 +49,7 @@ end unit
 | `prelude.octets b` | the octets of `Bytes`, a `List UInt8` |
 | `prelude.bytesOf xs` | `Bytes` of a `List UInt8` |
 | `prelude.utf8 t` | the UTF-8 encoding of a text, as `Bytes` |
+| `prelude.utf16 t` | the UTF-16 encoding of a text, as `Utf16Text`: one unit for each code point up to U+FFFF, two above it |
 | `prelude.hex b` | `Bytes` written as text, two lowercase hexadecimal digits for each octet |
 | `prelude.blake3 b`, `prelude.blake3Keyed key b`, `prelude.blake3DeriveKey context b` | the 32-octet BLAKE3 hash, keyed hash (under a key shown to have 32 octets) and derived key of `Bytes`; see [masking](record-rules.md#the-masks-as-functions) |
 | `prelude.textOf n` | an integer, written in decimal |
@@ -137,6 +138,23 @@ law "|host trims| is
     and prelude.trim "\160a\160" = "a"
     and prelude.isUnicodeWhitespace " \t\160"
     and not prelude.isUnicodeWhitespace "\31"
+  end definition
+end law
+```
+
+### Modelling a host's length
+
+`prelude.length` counts the code points of a text. Java's `String.length()`,
+JavaScript's `length` and .NET's `Length` count UTF-16 units, and they
+differ on every code point above U+FFFF, which is two units. A law about
+such a length states it with `prelude.utf16`:
+
+```lawspec fragment
+law "|host lengths| is
+  definition :
+    prelude.length "a\128512" = 2
+    and prelude.length (prelude.utf16 "a\128512") = 3
+    and prelude.utf16 "\128512" = utf16([55357, 56832])
   end definition
 end law
 ```

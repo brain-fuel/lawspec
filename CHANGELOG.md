@@ -8,6 +8,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.37.0] - 2026-11-28
 
+### Added
+
+- `prelude.utf16 text`, the UTF-16 encoding of a text as `Utf16Text`, on
+  every target. `prelude.length (prelude.utf16 text)` is what Java's
+  `String.length()`, JavaScript's `length` and .NET's `Length` count, so a
+  law about a length check can hold past U+FFFF, where `prelude.length`
+  counts code points (`DEC-text-utf16`).
+
 ### Changed
 
 - **Haskell projects:** `lawspec init --target haskell` writes a `stack.yaml`
@@ -84,6 +92,9 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (reproduced by an example; the property did not run)`, instead of saying
   the run recorded no counts. A known discrepancy's run stops at its first
   reproduction, and examples run before the property.
+- The text-properties how-to said Java draws only printable ASCII text. It
+  draws code points from U+0000 to U+10FFFF without surrogates, as the other
+  targets do.
 
 ## [0.36.5] - 2026-11-27
 

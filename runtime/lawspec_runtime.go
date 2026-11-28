@@ -38,6 +38,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -656,6 +657,17 @@ func lsSequenceHelper(n string, args []LawSpecValue) (LawSpecValue, bool) {
 			units = append(units, int(b))
 		}
 		return LawSpecValue{"Bytes", units}, true
+	case "utf16":
+		units := []int{}
+		points := args[0].Data.([]int)
+		runes := make([]rune, len(points))
+		for i, p := range points {
+			runes[i] = rune(p)
+		}
+		for _, u := range utf16.Encode(runes) {
+			units = append(units, int(u))
+		}
+		return LawSpecValue{"Utf16Text", units}, true
 	case "textOf":
 		return LawSpecValue{"Text", lsTextUnits(args[0].Data.(*big.Int).String())}, true
 	case "join":

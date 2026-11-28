@@ -440,7 +440,7 @@ emitTests Config{..} unit laws = do
           claimAssertion generated context = call (base' ++ "Check")
             ([context, text "symbols", call "arrayOf<LawSpecRuntime.Value>" (map text checkNames)] ++
              [text (if generated then "true" else "false") | guarded])
-      exampleDocs <- mapM (\(suffix,ex) -> pure $ D.lineComment 96 "// " (labelled ("example " ++ displayLabel (exampleName ex))
+      exampleDocs <- mapM (\(suffix,ex) -> pure $ D.lineCommentUnits 96 "// " (labelled ("example " ++ displayLabel (exampleName ex))
           (fmap locationLink (exampleLocation ex))) <>
         testFunction (fn ++ "_" ++ suffix) (withSymbols
         (handlerInstalls e ++ [E.bindValue n v (expr v) | (n,v) <- bindings ex] ++
@@ -534,7 +534,7 @@ emitTests Config{..} unit laws = do
                 [braced (text ("fun chunk" ++ show i ++ "()")) [separate docs] | (i,docs) <- zip [1::Int ..] (chunks tests)] ++
                 [text ("chunk" ++ show i ++ "()") | i <- [1..length (chunks tests)]]
             | otherwise = tests
-      pure (sharedDocs, mconcat (map (D.lineComment 96 "// ") (lawCommentLines e)) <> separate (searchBefore ++ registered ++ searchAfter))
+      pure (sharedDocs, mconcat (map (D.lineCommentUnits 96 "// ") (lawCommentLines e)) <> separate (searchBefore ++ registered ++ searchAfter))
     finiteCall "LawSpecRuntime.finiteValues" [factory] =
       D.group (text "LawSpecRuntime.finiteValues(" <> factory <> text ")")
     finiteCall name arguments = call name arguments
