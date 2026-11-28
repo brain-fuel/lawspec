@@ -494,6 +494,9 @@ parens (Group d@(Parens _)) = d
 parens d = Parens d
 
 unparen :: Doc -> Doc
+-- not f(...) at a statement's top: ruff breaks inside the call's own
+-- brackets and leaves out the parentheses, as for a one-operator operation.
+unparen (Parens a@(Prefixed _ _)) = unparen a
 unparen (Parens a) = optionalParens a
 unparen (Group (Parens a)) = unparen (Parens a)
 -- ruff leaves out the optional parentheses of an expression with one

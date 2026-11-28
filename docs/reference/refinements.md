@@ -192,6 +192,12 @@ enumerated, keeping only satisfying tuples. A refinement `m x == e`, where `m` i
 a linear structural measure over declared data, is solved by construction; see
 [indexed families](language/indexed-families.md#generation).
 
+A text that must match a regex is built from samples of the regex, not
+filtered from random texts. Under a disjunction each side gives its own
+samples, so `v matches regex "\\s*" || v matches regex "[A-Z]{3}"` draws
+from both; a record field that is `unless absent` draws absent texts and
+matching ones alike ([record rules](language/record-rules.md#absent-values)).
+
 Shrinking checks refinements again, and repairs later inputs when an earlier one
 changes. An overflowing counterexample can shrink to `(1, 127)` but not to
 `(0, 127)`, which is outside the domain.

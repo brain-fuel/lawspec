@@ -285,10 +285,177 @@ rulesSource = unlines
   , "end unit" ]
 
 -- | One rule of a record. The predicate is over the record's field names.
+-- The field is the record's own name for it, the one a violation reports
+-- may be another (`reported as`). A rule of the whole record may still be
+-- reported as one field's (`rule phone.needed is ...`).
 data Rule = Rule
   { ruleId :: String, ruleField :: Maybe String, ruleKind :: String
   , ruleMessage :: String, rulePredicate :: Expr
+  , ruleReported :: Maybe String, ruleWhole :: Bool
+  -- A message the rule was given (`with message`), shown as it is.
+  , ruleVerbatim :: Bool
   } deriving (Eq, Show)
+
+-- | What absent means, in so many words, for messages and diagnostics.
+-- ref:DEC-rule-names-and-absence
+absentMeaning :: String
+absentMeaning = "absent means a Maybe that is Absent, or a text that is empty or holds only white space and control characters"
+
+-- | The characters a blank text holds: the ASCII controls (U+0000 to
+-- U+001F, U+007F), the space, and the other characters Unicode gives the
+-- White_Space property (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
+-- U+2029, U+202F, U+205F, U+3000). A text is blank when it holds no other
+-- character, so the empty text is blank. The regex is LawSpec's portable
+-- dialect, which every runtime matches alike and generation samples.
+-- ref:DEC-rule-names-and-absence
+blankRegex :: String
+blankRegex = "[" ++ ['\0'] ++ "- \x7F\x85\xA0\x1680\x2000-\x200A\x2028\x2029\x202F\x205F\x3000]*"
+
+-- | Whether a value of the type can be absent: a text, or a Maybe.
+canBeAbsent :: Type -> Bool
+canBeAbsent ty = case baseType ty of
+  Named "Text" -> True
+  Applied "Maybe" _ -> True
+  _ -> False
+
+-- | The test that a value of the type is absent: a Maybe that is Absent, or
+-- whose payload is absent; a text that is blank.
+absentAt :: Type -> Expr -> Expr
+absentAt ty subject = case baseType ty of
+  Named "Text" -> call "prelude.regexMatches" [StringLit blankRegex, subject]
+  -- A Maybe of a type that is never absent is absent when it is Absent.
+  Applied "Maybe" inner | not (canBeAbsent inner) -> Binary "==" subject (ConstructLit "Absent" [])
+  Applied "Maybe" inner ->
+    let payload = head [candidate | n <- [0 :: Int ..], let candidate = "lawspecPayload" ++ replicate n '_', candidate `notElem` exprVars subject]
+    in MatchExpr subject
+      [ MatchBranch "Maybe::Absent" [] (BoolLit True)
+      , MatchBranch "Maybe::Present" [payload] (absentAt inner (Var payload)) ]
+  _ -> BoolLit False
+
+-- | A restriction's markers of name and message, and what they mark.
+peeled :: Expr -> (Maybe String, Maybe String, Expr)
+peeled expression = case unlocated expression of
+  Apply (Var marker) inner | Just name <- stripPrefix ruleLabelPrefix marker ->
+    let (_, message, core) = peeled inner in (Just name, message, core)
+  Apply (Apply (Var marker) text) inner | marker == ruleMessageMarker, StringLit message <- unlocated text ->
+    let (name, _, core) = peeled inner in (name, Just message, core)
+  other -> (Nothing, Nothing, other)
+
+-- | A restriction with its core replaced, its markers kept.
+underMarkers :: (Expr -> Expr) -> Expr -> Expr
+underMarkers change expression = case unlocated expression of
+  Apply (Var marker) inner | ruleLabelPrefix `isPrefixOf` marker -> Apply (Var marker) (underMarkers change inner)
+  Apply (Apply (Var marker) text) inner | marker == ruleMessageMarker -> Apply (Apply (Var marker) text) (underMarkers change inner)
+  other -> change other
+
+-- | Absence written out for a record: `x is absent` and `x is required` as
+-- tests at x's type, `p unless absent` as a disjunction (kept marked, so
+-- that its id is p's), `blank means absent` as `unless absent` on each of
+-- the restrictions it covers, and `reported as` taken off its field. The
+-- names a restriction or rule may read are the fields and the restricted
+-- value. ref:DEC-rule-names-and-absence
+resolveRecord :: DataTypeDeclaration -> Either String (DataTypeDeclaration, [(String, String)])
+resolveRecord declaration = do
+  let fields = concat [dataConstructorFields constructor | constructor <- dataTypeConstructors declaration]
+      reported = [(label, wire) | (label, ty) <- fields, Just wire <- [reportedName ty]]
+      blank = (blankMeansAbsentMarker `isInfixOf` show declaration)
+      environment = [(label, baseType ty) | (label, ty) <- fields]
+  constructors <- forM (dataTypeConstructors declaration) $ \constructor -> do
+    resolved <- forM (dataConstructorFields constructor) $ \(label, ty) ->
+      (,) label <$> either (\problem -> Left (dataTypeName declaration ++ ": the field " ++ label ++ ": " ++ problem)) Right
+        (resolveType blank environment (unreported ty))
+    pure constructor { dataConstructorFields = resolved }
+  pure (declaration { dataTypeConstructors = constructors }, reported)
+  where
+    reportedName ty = case ty of
+      Refined binder _ (Just predicate) | binder == reportedBinder, Apply (Var marker) _ <- unlocated predicate -> stripPrefix reportedPrefix marker
+      Refined binder inner _ | binder == recordRuleBinder -> reportedName inner
+      _ -> Nothing
+    unreported ty = case ty of
+      Refined binder inner _ | binder == reportedBinder -> unreported inner
+      Refined binder inner predicate | binder == recordRuleBinder -> Refined binder (unreported inner) predicate
+      other -> other
+
+resolveType :: Bool -> [(String, Type)] -> Type -> Either String Type
+resolveType blank environment ty = case ty of
+  -- A record's rules: their conditions read the fields.
+  Refined binder inner predicate | binder == recordRuleBinder -> do
+    inner' <- resolveType blank environment inner
+    predicate' <- traverse (fmap rejoin . mapM (lowered environment) . filter (/= Var blankMeansAbsentMarker) . conjuncts) predicate
+    pure (case predicate' of
+      Just Nothing -> inner'
+      Just (Just joined') -> Refined binder inner' (Just joined')
+      Nothing -> inner')
+  Refined binder inner predicate -> do
+    inner' <- resolveType blank environment inner
+    let subject = baseType inner
+        scope = (binder, subject) : environment
+    predicate' <- traverse (\p -> fmap (fromMaybe (BoolLit True) . rejoin) (mapM (restriction scope binder subject) (conjuncts p))) predicate
+    pure (Refined binder inner' predicate')
+  -- A Maybe's payload is the field's value when present, so blank means
+  -- absent covers its restriction too; a list's items are not covered.
+  Applied "Maybe" inner -> Applied "Maybe" <$> resolveType blank environment inner
+  Applied name inner -> Applied name <$> resolveType False environment inner
+  Application name arguments -> Application name <$> mapM (resolveType False environment) arguments
+  other -> pure other
+  where
+    rejoin parts = case parts of
+      [] -> Nothing
+      _ -> Just (foldr1 (Binary "&&") parts)
+    restriction scope binder subject conjunct = do
+      let (_, _, core) = peeled conjunct
+          required = case unlocated core of
+            Apply (Var marker) _ | marker == requiredMarker -> True
+            Unary "!" inner | Apply (Var marker) _ <- unlocated inner, marker == absentMarker -> True
+            _ -> False
+          explicit = case unlocated core of
+            Apply (Var marker) _ -> marker == unlessAbsentMarker
+            _ -> False
+          covered = if blank && canBeAbsent subject && not required && not explicit
+            then underMarkers (Apply (Var unlessAbsentMarker)) conjunct else conjunct
+      written <- unlessAt binder subject covered
+      lowered scope written
+    -- p unless absent: an absent value meets it, whatever p says.
+    unlessAt binder subject expression = case expression of
+      Located range inner -> Located range <$> unlessAt binder subject inner
+      -- p as name unless absent: the name stays outermost.
+      Apply (Var marker) inner | marker == unlessAbsentMarker, (Just _, _, _) <- peeled inner ->
+        unlessAt binder subject (underMarkers (Apply (Var marker)) inner)
+      Apply (Var marker) inner | marker == unlessAbsentMarker, (_, Just _, _) <- peeled inner ->
+        unlessAt binder subject (underMarkers (Apply (Var marker)) inner)
+      Apply (Var marker) inner | marker == unlessAbsentMarker ->
+        if canBeAbsent subject
+          then Right (Apply (Var marker) (Binary "||" (absentAt subject (Var binder)) inner))
+          else Left ("`unless absent` restricts a value that can be absent, and a value of type " ++ prettyType subject ++ " never is: " ++ absentMeaning)
+      Apply function argument -> Apply <$> unlessAt binder subject function <*> unlessAt binder subject argument
+      Binary op left right -> Binary op <$> unlessAt binder subject left <*> unlessAt binder subject right
+      Unary op inner -> Unary op <$> unlessAt binder subject inner
+      other -> Right other
+
+-- | Each `is absent`, `is required` and `unless absent` written out.
+lowered :: [(String, Type)] -> Expr -> Either String Expr
+lowered environment = go Nothing
+  where
+    go subject expression = case expression of
+      Located range inner -> Located range <$> go subject inner
+      Apply (Var marker) value | marker == absentMarker -> test value
+      Apply (Var marker) value | marker == requiredMarker -> Unary "!" <$> test value
+      Var marker | marker `elem` [absentMarker, requiredMarker] -> Left "`is absent` and `is required` follow the value they test"
+      Apply (Var marker) inner | marker == unlessAbsentMarker -> do
+        inner' <- go subject inner
+        pure (Apply (Var marker) inner')
+      Apply function argument -> Apply <$> go subject function <*> go subject argument
+      Binary op left right -> Binary op <$> go subject left <*> go subject right
+      Unary op inner -> Unary op <$> go subject inner
+      ListLit items -> ListLit <$> mapM (go subject) items
+      ConstructLit name items -> ConstructLit name <$> mapM (go subject) items
+      MatchExpr value branches -> MatchExpr <$> go subject value <*> mapM (\(MatchBranch tag names body) -> MatchBranch tag names <$> go subject body) branches
+      other -> pure other
+    test value = case unlocated value of
+      Var name | Just ty <- lookup name environment ->
+        if canBeAbsent ty then Right (absentAt ty value)
+        else Left (name ++ " is of type " ++ prettyType ty ++ ", which is never absent: " ++ absentMeaning)
+      _ -> Left ("`is absent` and `is required` test a field of the record or the restricted value, not " ++ prettyExpr value)
 
 -- | The conjuncts of a restriction, each without its source span.
 conjuncts :: Expr -> [Expr]
@@ -297,29 +464,57 @@ conjuncts expression = case unlocated expression of
   other -> [other]
 
 -- | A record's rules, in declaration order, or why they cannot be named.
+-- An id is the field's reported name (its own unless `reported as` gives
+-- another), a dot and the rule's name: the one `as` gives, or else the
+-- one the restriction's shape gives. ref:DEC-record-rules
+-- ref:DEC-rule-names-and-absence
 recordRules :: DataTypeDeclaration -> Either String [Rule]
-recordRules declaration = do
+recordRules original = do
+  (declaration, reported) <- resolveRecord original
   fields <- case dataTypeConstructors declaration of
     [constructor] | dataConstructorName constructor == dataTypeName declaration -> Right (dataConstructorFields constructor)
     _ -> Left (dataTypeName declaration ++ " is not a record")
+  let reportedOf label = fromMaybe label (lookup label reported)
+      fieldRule label ty conjunct =
+        let (named, custom, marked) = peeled conjunct
+            -- p unless absent is named and described as p.
+            (core, unlessAbsent) = case unlocated marked of
+              Apply (Var marker) inner | marker == unlessAbsentMarker, Binary "||" _ restriction <- unlocated inner -> (unlocated restriction, True)
+              other -> (other, False)
+            predicate = if unlessAbsent then (case unlocated marked of Apply _ inner -> inner; other -> other) else core
+            described' = described label ty core
+            suffix = case named of
+              Just name -> Right name
+              Nothing -> maybe (Left (dataTypeName declaration ++ ": the restriction " ++ prettyExpr core ++ " of " ++ label ++
+                " has no name of its own; name the rule by writing `as <name>` after it")) (Right . fst) described'
+            message = case custom of
+              Just text -> text
+              Nothing -> reportedOf label ++ " " ++ maybe ("must satisfy " ++ either (const "its rule") id suffix) snd described'
+        in do
+          name <- suffix
+          let kind = case (named, described') of
+                (Nothing, Just (shape, _)) -> shape
+                (_, Just (shape, _)) | shape `elem` ["required"] -> shape
+                _ -> "predicate"
+          Right (Rule (reportedOf label ++ "." ++ name) (Just label) (kindOf kind) message (unmarked predicate) (Just (reportedOf label)) False (custom /= Nothing))
+      wholeRule name conjunct = do
+        let (_, custom, predicate) = peeled conjunct
+        (identity, field) <- case break (== '.') name of
+          (label, '.' : rule) | label `elem` map fst fields -> Right (reportedOf label ++ "." ++ rule, Just label)
+                              | otherwise -> Left (dataTypeName declaration ++ ": the rule " ++ name ++ " names " ++ label ++ ", which is not a field of the record")
+          _ -> Right (name, Nothing)
+        Right (Rule identity field "record" (fromMaybe ("the rule " ++ identity ++ " must hold") custom) (unmarked predicate) (reportedOf <$> field) True (custom /= Nothing))
   rules <- fmap concat $ forM fields $ \(label, ty) ->
     forM (formatRuns label (concatMap conjuncts (typePredicates (Var label) ty))) $ \conjunct -> case conjunct of
       Apply (Var marker) predicate
-        | Just name <- stripPrefix recordRulePrefix marker ->
-            Right (Rule name Nothing "record" ("the rule " ++ name ++ " must hold") predicate)
-        | Just name <- stripPrefix ruleLabelPrefix marker ->
-            let (kind, message) = fromMaybe ("predicate", "must satisfy " ++ name) (described label ty predicate)
-            in Right (Rule (label ++ "." ++ name) (Just label) (kindOf kind) (label ++ " " ++ message) predicate)
-      predicate -> case described label ty predicate of
-        Just (suffix, message) -> Right (Rule (label ++ "." ++ suffix) (Just label) (kindOf suffix) (label ++ " " ++ message) predicate)
-        Nothing -> Left (dataTypeName declaration ++ ": the restriction " ++ prettyExpr predicate ++ " of " ++ label ++
-          " has no name of its own; name the rule by writing `as <name>` after it")
+        | Just name <- stripPrefix recordRulePrefix marker -> wholeRule name predicate
+      _ -> fieldRule label ty conjunct
   let ids = map ruleId rules
   forM_ ids $ \identity -> when (length (filter (== identity) ids) > 1)
     (Left (dataTypeName declaration ++ ": two rules are both " ++ identity ++ "; name one of them by writing `as <name>` after it"))
   pure rules
   where
-    kindOf suffix = if suffix `elem` ["min", "max", "equals", "notEquals", "pattern", "oneOf", "length", "minLength", "maxLength", "items"] ++ formatNames
+    kindOf suffix = if suffix `elem` ["min", "max", "equals", "notEquals", "pattern", "oneOf", "length", "minLength", "maxLength", "items", "required"] ++ formatNames
       then suffix else "predicate"
 
 -- | The format a restriction of a field is, when it is exactly the checks
@@ -343,6 +538,9 @@ formatRuns label parts = case parts of
 described :: String -> Type -> Expr -> Maybe (String, String)
 described label ty predicate = case predicate of
   _ | Just name <- formatOf label (conjuncts predicate) -> Just (name, "must be " ++ formatDescription name)
+  -- x is required, and its spelling not (x is absent). ref:DEC-rule-names-and-absence
+  Unary "!" inner | canBeAbsent ty, stripLocations inner == stripLocations (absentAt ty (Var label)) ->
+    Just ("required", "is required (" ++ absentMeaning ++ ")")
   Binary op left right
     | subject left -> comparison op (prettyExpr right)
     | subject right -> comparison (mirrored op) (prettyExpr left)
@@ -353,6 +551,9 @@ described label ty predicate = case predicate of
   Apply (Apply (Var "prelude.member") value) items | subject value -> Just ("oneOf", "must be one of " ++ prettyExpr items)
   AllElementsExpr value _ _ | subject value -> Just ("items", "must hold only items that meet its restriction")
   AllPayloadsExpr value _ | subject value -> Just ("payload", "must hold only a value that meets its restriction")
+  -- A Maybe's payload restriction, as typePredicates writes it.
+  MatchExpr value branches | subject value, map (\(MatchBranch tag _ _) -> tag) branches == ["Maybe::Absent", "Maybe::Present"] ->
+    Just ("payload", "must hold only a value that meets its restriction")
   _ -> case spine predicate of
     Var name : arguments | any subject arguments, not ("prelude." `isPrefixOf` name), ':' `notElem` name ->
       let base = reverse (takeWhile (/= '.') (reverse name)) in Just (base, "must satisfy " ++ base)
@@ -384,13 +585,43 @@ plainDeclaration declaration = declaration { dataTypeConstructors =
   | constructor <- dataTypeConstructors declaration] }
   where
     plainType ty = case ty of
-      Refined binder inner predicate -> Refined binder (plainType inner) (plain <$> predicate)
+      Refined binder inner predicate -> Refined binder (plainType inner) (plain . unmarked <$> predicate)
+      Applied name inner -> Applied name (plainType inner)
+      Application name arguments -> Application name (map plainType arguments)
       other -> other
     plain expression = case expression of
       Located range inner -> Located range (plain inner)
       Binary "&&" left right -> Binary "&&" (plain left) (plain right)
-      Apply (Var marker) inner | ruleLabelPrefix `isPrefixOf` marker || recordRulePrefix `isPrefixOf` marker -> plain inner
+      Apply (Var marker) inner | ruleLabelPrefix `isPrefixOf` marker || recordRulePrefix `isPrefixOf` marker || marker == unlessAbsentMarker -> plain inner
+      Apply (Apply (Var marker) _) inner | marker == ruleMessageMarker -> plain inner
       other -> other
+
+-- | An expression without `unless absent` and message markers, wherever
+-- they are: inside a payload's or an item's restriction too.
+unmarked :: Expr -> Expr
+unmarked expression = case expression of
+  Located range inner -> Located range (unmarked inner)
+  Apply (Var marker) inner | marker == unlessAbsentMarker -> unmarked inner
+  Apply (Apply (Var marker) _) inner | marker == ruleMessageMarker -> unmarked inner
+  Apply function argument -> Apply (unmarked function) (unmarked argument)
+  Binary op left right -> Binary op (unmarked left) (unmarked right)
+  Unary op inner -> Unary op (unmarked inner)
+  ListLit items -> ListLit (map unmarked items)
+  ConstructLit name items -> ConstructLit name (map unmarked items)
+  MatchExpr value branches -> MatchExpr (unmarked value) [MatchBranch tag names (unmarked body) | MatchBranch tag names body <- branches]
+  AllElementsExpr value binder predicate -> AllElementsExpr (unmarked value) binder (unmarked predicate)
+  AllPayloadsExpr value predicates -> AllPayloadsExpr (unmarked value) [(binder, unmarked body) | (binder, body) <- predicates]
+  other -> other
+
+-- | The markers the parser leaves for this module. ref:DEC-rule-names-and-absence
+markers :: [String]
+markers = [ruleLabelPrefix, recordRulePrefix, absentMarker, requiredMarker, unlessAbsentMarker, ruleMessageMarker, blankMeansAbsentMarker, reportedPrefix]
+
+-- | A declaration with absence written out, where it has a marker.
+resolvedDeclaration :: DataTypeDeclaration -> Either (Maybe Location, String) DataTypeDeclaration
+resolvedDeclaration declaration
+  | any (`isInfixOf` show declaration) markers = either (\problem -> Left (Just (spanStart (dataTypeSpan declaration)), problem)) (Right . fst) (resolveRecord declaration)
+  | otherwise = Right declaration
 
 -- | Calls of the unit's own definitions replaced by their bodies, as a
 -- field's restriction is where a value is built (LawSpec.Data), so the
@@ -450,6 +681,7 @@ containsText text part = call "prelude.contains" [text, part]
 -- | Adds what the unit's records ask for. A failure names the record.
 elaborateContracts :: [String] -> Unit -> Either (Maybe Location, String) Unit
 elaborateContracts demand unit = do
+  resolvedTypes <- mapM resolvedDeclaration (dataTypes unit)
   let maskings = maskingDeclarations unit
       declared name = [declaration | declaration <- dataTypes unit, dataTypeName declaration == name]
       definitions = M.fromList [(functionName definition, definition) | definition <- functionDefinitions unit]
@@ -466,7 +698,7 @@ elaborateContracts demand unit = do
         failed message = Left (at, message)
         masks = concat [[(label, mask) | (label, mask) <- maskingFields masking] | masking <- maskings, maskingRecord masking == record]
         asked = not (null masks) || any (`elem` demand) (contractNames record)
-        marked = any (`isInfixOf` show declaration) [ruleLabelPrefix, recordRulePrefix]
+        marked = any (`isInfixOf` show declaration) markers
         isRecord = case dataTypeConstructors declaration of
           [constructor] -> dataConstructorName constructor == record && null (dataConstructorEquations constructor)
           _ -> False
@@ -480,7 +712,7 @@ elaborateContracts demand unit = do
     else do
       rules <- either failed Right (recordRules declaration)
       let summary generated = RecordContract record
-            [ContractRule (ruleId rule) (ruleField rule) (ruleKind rule) (ruleMessage rule) | rule <- rules] masks generated
+            [ContractRule (ruleId rule) (ruleReported rule) (ruleKind rule) (ruleMessage rule) | rule <- rules] masks generated
       -- A unit that declares one of the names itself keeps it.
       if not asked || (null masks && not (null own)) then pure [(summary False, Nothing)] else do
         forM_ (take 1 own) $ \name ->
@@ -499,10 +731,13 @@ elaborateContracts demand unit = do
            , "the records " ++ first ++ " and " ++ second ++ " would both be given the name " ++ name ++
              ": rename one of them, since a name that ends in With or Draft after another record's name reads as that record's" )
   let additions = [generated | (_, Just generated) <- contracts]
-      plain = unit { dataTypes = map plainDeclaration (dataTypes unit) }
-      leftover = [prefix | prefix <- [ruleLabelPrefix, recordRulePrefix], prefix `isInfixOf` show (dataTypes plain)]
+      plain = unit { dataTypes = map plainDeclaration resolvedTypes }
+      leftover = [prefix | prefix <- [ruleLabelPrefix, recordRulePrefix, ruleMessageMarker], prefix `isInfixOf` show (dataTypes plain)]
+      elsewhere = [marker | marker <- [absentMarker, requiredMarker, unlessAbsentMarker], marker `isInfixOf` show (dataTypes plain, functionDefinitions unit, laws unit)]
   unless (null leftover)
     (Left (Nothing, "`as <name>` names one whole restriction of a record's field: write it after a restriction that `and` joins to the others, outside any parentheses"))
+  unless (null elsewhere)
+    (Left (Nothing, "`is absent`, `is required` and `unless absent` are written in a record's field restrictions and rules, where the field's type says what absent means (" ++ absentMeaning ++ ")"))
   let newDefinitions = concat [definitions' | Generated _ definitions' _ <- additions]
       signature definition = (functionName definition, foldr Arrow (functionResult definition) (map snd (functionArguments definition)))
   pure plain
@@ -531,7 +766,7 @@ generate keyed unit definitions declaration rules masks = do
       MaskLast count | count < 1 -> Left ("masking " ++ record ++ ": last " ++ show count ++ " shows nothing; write hidden")
       _ | mask /= MaskHidden && ty /= Named "Text" -> Left ("masking " ++ record ++ ": " ++ label ++ " is not a Text, so it can only be shown as hidden")
       _ -> Right ()
-  forM_ [rule | rule <- rules, ruleField rule == Nothing] $ \rule ->
+  forM_ [rule | rule <- rules, ruleWhole rule] $ \rule ->
     unless (exemplified (ruleId rule))
       (Left (record ++ ": the rule " ++ ruleId rule ++ " is of the whole record, so no draft that breaks it alone can be generated; give an example that ends `fails with " ++ ruleId rule ++ "`"))
   pure (Generated [draftType] ([draftOf, violations, validator] ++ renderers) (passes : isolating ++ hiding))
@@ -583,8 +818,8 @@ generate keyed unit definitions declaration rules masks = do
         _ -> Nothing
     violation rule = ConstructLit "Violation"
       [ StringLit (ruleId rule)
-      , maybe (ConstructLit "Absent" []) (\label -> ConstructLit "Present" [StringLit label]) (ruleField rule)
-      , case ruleField rule >>= \label -> lookup label drafted >>= shown label of
+      , maybe (ConstructLit "Absent" []) (\label -> ConstructLit "Present" [StringLit label]) (ruleReported rule)
+      , case (if ruleVerbatim rule || ruleWhole rule then Nothing else ruleField rule) >>= \label -> lookup label drafted >>= shown label of
           Just text -> joined [StringLit (ruleMessage rule ++ ", but was "), text]
           Nothing -> StringLit (ruleMessage rule) ]
     -- From the last rule to the first: the violations after a rule, then the
@@ -613,7 +848,7 @@ generate keyed unit definitions declaration rules masks = do
             (Implies (foldr1 (Binary "&&") (Unary "!" (moved (rulePredicate rule)) : map (moved . rulePredicate) others))
               (Equal (call "prelude.violatedRules" [call (violationsName record) [updated (call (draftOfName record) [Var value]) label (Var candidate)]])
                 (ListLit [StringLit (ruleId rule)]))))
-      | rule <- rules, Just label <- [ruleField rule], Just ty <- [lookup label drafted], not (exemplified (ruleId rule))
+      | rule <- rules, not (ruleWhole rule), Just label <- [ruleField rule], Just ty <- [lookup label drafted], not (exemplified (ruleId rule))
       , let candidate = fresh "candidate"
             moved = replaceExprVars ((label, Var candidate) : [(other, access other (Var value)) | other <- labels, other /= label])
             others = [other | other <- rules, ruleId other /= ruleId rule, label `elem` exprVars (rulePredicate other)] ]

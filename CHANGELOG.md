@@ -6,7 +6,37 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Record rules can name what they report. A field's `reported as "<name>"`
+  sets the field part of its rule ids and its violations' `field`, for a
+  wire name; `rule <field>.<name> is ...` reports a rule of the whole
+  record as that field's; `as <name> with message "<text>"` and `rule <id>
+  with message "<text>" is ...` give a rule's message. Without them every
+  id and message is as before.
+- Absent values in records: `x is absent`, `x is required`, `p unless
+  absent` and a record's `blank means absent`, which exempts every
+  restriction but an explicit `is required`. Absent means a `Maybe` that is
+  `Absent` (or whose payload is absent), or a text that is empty or holds
+  only white space and control characters (ASCII controls, the space and
+  Unicode's White_Space characters). Generation builds absent values too.
+- A record rule's condition may continue on the lines indented further than
+  the word `rule`. `lawspec fmt` keeps them, and the VS Code grammar
+  highlights the new words.
+
 ### Changed
+
+- Generation draws a refined text from the regexes on both sides of a
+  disjunction, not only from those a conjunction requires.
+
+### Fixed
+
+- In a record field's restriction, `as <name>` after a call (`inStock v as
+  stocked`) or a nullary constructor (`v != Absent as given`) was read as
+  more arguments, so such a rule could not be named. `as` now ends the
+  call.
+- Generated Python wrapped a statement's `not f(...)` in parentheses that
+  ruff removes, so the generated code failed `ruff format --check`.
 
 - For contributors, LawSpec checks its canonical format with canon 0.2.6, and
   the native Canon bundles are built from it. A file not yet committed is

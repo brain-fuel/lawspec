@@ -253,6 +253,29 @@ ruleLabelPrefix = "lawspec.rule-label:"
 recordRulePrefix = "lawspec.record-rule:"
 recordRuleBinder = "lawspecRecordRules"
 
+-- | The carriers of absence and of a rule's reported name and message, from
+-- the parser to LawSpec.ContractRules, which removes every one of them:
+--
+--   * `x is absent` is a call of 'absentMarker' on x, and `x is required`
+--     of 'requiredMarker';
+--   * `p unless absent` is a call of 'unlessAbsentMarker' on p;
+--   * `as name with message "m"` wraps its restriction in a call of
+--     'ruleMessageMarker' on the text m;
+--   * `blank means absent` is a conjunct 'blankMeansAbsentMarker' among the
+--     record's rules on its last field;
+--   * a field's `reported as "name"` is a refinement of the field under
+--     'reportedBinder' whose predicate calls 'reportedPrefix' ++ name.
+--
+-- ref:DEC-rule-names-and-absence
+absentMarker, requiredMarker, unlessAbsentMarker, ruleMessageMarker, blankMeansAbsentMarker, reportedPrefix, reportedBinder :: String
+absentMarker = "lawspec.absent"
+requiredMarker = "lawspec.required"
+unlessAbsentMarker = "lawspec.unless-absent"
+ruleMessageMarker = "lawspec.rule-message"
+blankMeansAbsentMarker = "lawspec.blank-means-absent"
+reportedPrefix = "lawspec.reported-as:"
+reportedBinder = "lawspecReported"
+
 -- | law name in history h is definition: the complete history holds P
 --   (or: the history so far holds P) end definition end law. h is a checked
 --   definition taking Unit and giving the entries in order.

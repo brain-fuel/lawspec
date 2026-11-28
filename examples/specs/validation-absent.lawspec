@@ -1,0 +1,67 @@
+unit example.validation_absent
+
+-- Named rules, absent values and a rule over several lines. With `blank
+-- means absent`, no restriction of Parcel applies to an absent value but
+-- the explicit `is required`: absent means a Maybe that is Absent, or a
+-- text that is empty or holds only white space and control characters. A
+-- rule's id is its field's reported name, a dot and the rule's name:
+-- parcel_ref is the name a wire format gives parcelRef.
+
+function isExpress (service :: Text) -> Bool is service == "express"
+end function
+
+type Parcel is a record{
+  parcelRef :: (v :: Text where v matches regex "[A-Z]{2}[0-9]{6}" as shape) reported as "parcel_ref",
+  recipient :: (v :: Text where v is required && prelude.length v <= 40),
+  phone :: (v :: Text where v matches regex "[0-9]{6,15}" as digits),
+  service :: (v :: Text where v in ["standard", "express"]),
+  declaredValue :: (v :: Maybe Int32 where v is required),
+  weightGrams :: (v :: Int32 where 1 <= v && v <= 30000)}
+  blank means absent
+  rule phone.neededForExpress with message "an express parcel needs a phone number" is
+    !(isExpress service)
+      || !(phone is absent)
+end type
+
+function parcel (u :: Unit) -> ParcelDraft is
+  ParcelDraft record{parcelRef = "GB123456", recipient = "Ann Lee", phone = "0123456789",
+    service = "express", declaredValue = Present 25, weightGrams = 1200}
+end function
+
+law "|a valid draft passes| is
+  definition :
+    violationsOfParcel (parcel ()) = []
+  end definition
+end law
+
+law "|absent values pass every rule but the required one| is
+  definition :
+    violationsOfParcel (parcel () with parcelRef = "", phone = " ", service = "\t") = []
+    and violationsOfParcel (parcel () with service = "standard", phone = "") = []
+    and violationsOfParcel (parcel () with parcelRef = "\0\r\n") = []
+  end definition
+end law
+
+law "|each broken rule is named| is
+  definition :
+    validateParcel (parcel () with recipient = " \t") fails with recipient.required
+    and validateParcel (parcel () with phone = "") fails with phone.neededForExpress
+    and validateParcel (parcel () with phone = "12-34") fails with phone.digits
+  end definition
+end law
+
+law "|every broken rule is reported, in order| is
+  definition :
+    prelude.violatedRules (violationsOfParcel (parcel () with parcelRef = "gb1", weightGrams = 0)) = ["parcel_ref.shape", "weightGrams.min"]
+    and prelude.violatedRules (violationsOfParcel (parcel () with recipient = "", phone = "", weightGrams = 40000)) = ["recipient.required", "weightGrams.max", "phone.neededForExpress"]
+    and prelude.violatedRules (violationsOfParcel (parcel () with parcelRef = "x", phone = "abc", declaredValue = Absent)) = ["parcel_ref.shape", "phone.digits", "declaredValue.required"]
+  end definition
+end law
+
+law "|a violation reports the field's reported name and the rule's message| is
+  definition :
+    violationsOfParcel (parcel () with phone = "") = [Violation record{rule = "phone.neededForExpress", field = Present "phone", message = "an express parcel needs a phone number"}]
+    and violationsOfParcel (parcel () with parcelRef = "x") = [Violation record{rule = "parcel_ref.shape", field = Present "parcel_ref", message = "parcel_ref must match the regex \"[A-Z]{2}[0-9]{6}\", but was x"}]
+  end definition
+end law
+end unit
