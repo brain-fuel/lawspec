@@ -1,30 +1,30 @@
 {
   "darwin-arm64": {
     "name": "@goforgedev/canon-darwin-arm64",
-    "version": "0.36.5",
-    "file": "goforgedev-canon-darwin-arm64-0.36.5.tgz",
-    "integrity": "sha512-8UD/HUytKSWZqqlIMRfNRRO8ll3/JhmK06L43+K7QlmreVA17Y6pSwnRLRUB15AKUwzAL/B/cDlg4o/iKTsw5Q==",
-    "shasum": "3a41ee7f92e389adb2d9ec0d6f74b4e9fa0a6be4"
+    "version": "0.37.0",
+    "file": "goforgedev-canon-darwin-arm64-0.37.0.tgz",
+    "integrity": "sha512-MrDuFdIaBvOE19obtMcE4rPfVEHNVfcEwQ9BP93zvEXcMgRZM9H4pGAEh/hFSIk4+urtdqzOmOI1awUwvnl3cA==",
+    "shasum": "138a17c8cce6c1bb3cc32449e158a8d4d7205f5c"
   },
   "darwin-x64": {
     "name": "@goforgedev/canon-darwin-x64",
-    "version": "0.36.5",
-    "file": "goforgedev-canon-darwin-x64-0.36.5.tgz",
-    "integrity": "sha512-xSkCzPxU5asX9VGKTa02RU2nIzwoEQTFo/HrmIJv8yWDh3pphs00SpncKa0xDsWQsza/Fw8X4flNCXuDc0Koqw==",
-    "shasum": "d1d55be6666d0fc061bdfadeff2f13bf5b747d3a"
+    "version": "0.37.0",
+    "file": "goforgedev-canon-darwin-x64-0.37.0.tgz",
+    "integrity": "sha512-rsQEdtk/ldch+QVUbgEAgQ9iLjgGmtRQ6GRwdVsQEm8zxV8NX73y9uZWqJwT+gsMa+7v4sBQvKvgHQ2HPMCWNA==",
+    "shasum": "a8ec9c5c07c6c119bd1f5d6b36bf8ff5137c0932"
   },
   "linux-arm64": {
     "name": "@goforgedev/canon-linux-arm64",
-    "version": "0.36.5",
-    "file": "goforgedev-canon-linux-arm64-0.36.5.tgz",
-    "integrity": "sha512-gvRXxX9WC7Po6kCTyiKkbf+M1o/7ZbTzBZOgWnY27d6WEKpGKKpQeO3glKC6BqbG+X0+k3qZbNuSk4q0J8bGUQ==",
-    "shasum": "00e034edb07ae282e12897484b4a78d8965a5592"
+    "version": "0.37.0",
+    "file": "goforgedev-canon-linux-arm64-0.37.0.tgz",
+    "integrity": "sha512-Xuu5Y1X+UivOIglopfs2Nl+gz39r8xoZYAFV43vzPI8D75V0OQ/+SqluyLfzIFKlBDo14GuV2OoJ2YpR3+8vWw==",
+    "shasum": "028e63e72ce8318d95a717f1352724401cce8f6f"
   },
   "linux-x64": {
     "name": "@goforgedev/canon-linux-x64",
-    "version": "0.36.5",
-    "file": "goforgedev-canon-linux-x64-0.36.5.tgz",
-    "integrity": "sha512-t8HMkce6WSi8nKHP7UVJAUG1O40x3fEkVeYe7JCG7aa8bLp2+uD++DARLHu/GLEP3CHeNiYGy/gGwgg0TSZ6fA==",
-    "shasum": "b54cbe22e81d8e52877a7fa87f73d24ce6561b21"
+    "version": "0.37.0",
+    "file": "goforgedev-canon-linux-x64-0.37.0.tgz",
+    "integrity": "sha512-P13xoWC12ozkrE3n3KggXMMDeCDTRcXwzi1tVa+nzT7hOVoKBBISunFC9BGAlosmy0gNJsty/omFek8+yEcibg==",
+    "shasum": "7b3c0b6dd8b0f3e4f6f68e5b35fe859cce545ae8"
   }
 }
