@@ -41,7 +41,7 @@ npm ci --ignore-scripts --prefix learn
 ## 2. Bump the version
 
 ```sh
-make bump VERSION=0.36.5
+make bump VERSION=0.37.0
 ```
 
 `lawspec-dev bump` sets the version in `package.yaml` (Stack writes
@@ -114,7 +114,7 @@ Build, verify and pack in that one worktree.
 
 ```sh
 git add -A
-git commit -m "Prepare LawSpec 0.36.5"
+git commit -m "Prepare LawSpec 0.37.0"
 make ci-fresh
 make smoke-release
 make docs-check
@@ -148,7 +148,7 @@ with that number. Passing these checks does not create a tag or publish.
 
 ```sh
 make package
-tar -tzf .artifacts/0.36.5/lawspec-0.36.5.tgz
+tar -tzf .artifacts/0.37.0/lawspec-0.37.0.tgz
 ```
 
 `make package` first runs `make integrity`, which refuses a staged core or
@@ -173,11 +173,11 @@ tools/package-core.sh
 ```
 
 It packs `npm/host-core.wasm` as `@goforgedev/core` into
-`.artifacts/core-npm/goforgedev-core-0.36.5.tgz`, after checking that
+`.artifacts/core-npm/goforgedev-core-0.37.0.tgz`, after checking that
 `hosts/go/internal/core/pin.go` records that core's SHA-256 for this version
 (`make wasm` writes the pin). The Go module carries no core: on first use it
 downloads this package and refuses any other bytes, so the commit the
-`hosts/go/v0.36.5` tag names needs nothing added.
+`hosts/go/v0.37.0` tag names needs nothing added.
 
 ## 6. Build the release bundle
 
@@ -193,21 +193,21 @@ needs: the Go hosts for Windows (`tools/build-go-host.sh`), the four platform
 wheels and two Windows wheels plus the sdist (`tools/package-wheel.py`), and
 the unsigned Maven staging repository, with the Gradle plugin in it (the
 Windows jars, `hosts/jvm/stage-native.sh` for six platforms, then `mvn
-deploy:deploy` and the Gradle publish). It writes `.artifacts/0.36.5/release/`:
+deploy:deploy` and the Gradle publish). It writes `.artifacts/0.37.0/release/`:
 
 | Path | Content | Channel |
 |---|---|---|
 | `npm/*.tgz` | the ten npm packages, as packed | npm |
 | `maven/central-staging.tar` | the Maven staging repository | Maven Central |
-| `pypi/*.whl`, `pypi/lawspec-0.36.5.tar.gz` | six wheels and the sdist | PyPI |
+| `pypi/*.whl`, `pypi/lawspec-0.37.0.tar.gz` | six wheels and the sdist | PyPI |
 | `go/lawspec-windows-{x64,arm64}.exe` | the Go hosts for Windows | (in the wheels and jars) |
 | `manifest.json` | `{version, commit, files: [{path, sha256, size, channel, asset}]}` | |
 
 The GitHub release carries every file as its own asset, plus `manifest.json`,
 because GitHub caps an asset at 2 GiB and the bundle is larger as one archive.
 An asset's name is the manifest's `asset`: the path with its slashes turned
-into dots, so `npm/goforgedev-core-0.36.5.tgz` is
-`npm.goforgedev-core-0.36.5.tgz` and `maven/central-staging.tar` is
+into dots, so `npm/goforgedev-core-0.37.0.tgz` is
+`npm.goforgedev-core-0.37.0.tgz` and `maven/central-staging.tar` is
 `maven.central-staging.tar`. Publish refuses a manifest whose asset names are
 not exactly these. Equal inputs give equal bytes where the tools are
 deterministic (the wheels, the Go hosts, the Maven archive and the manifest).
@@ -217,8 +217,8 @@ deterministic (the wheels, the Go hosts, the Maven archive and the manifest).
 Tag and push only with the owner's approval.
 
 ```sh
-git tag -a v0.36.5 -m "LawSpec 0.36.5"
-git push --atomic origin main v0.36.5
+git tag -a v0.37.0 -m "LawSpec 0.37.0"
+git push --atomic origin main v0.37.0
 ```
 
 Push the branch and the annotated tag together, so the tag always names a
@@ -229,7 +229,7 @@ commit that is on `main`.
 ```sh
 make publish ARGS=--check          # what would be published; nothing changes
 make publish                       # the latest release tag, to every channel
-make publish VERSION=v0.36.5 TARGETS=npm,go
+make publish VERSION=v0.37.0 TARGETS=npm,go
 ```
 
 Run it at your own terminal: npm's web login happens there. `lawspec-dev
@@ -242,8 +242,8 @@ and publishes every channel in a fixed order. `TARGETS` takes `github`,
 assets (`manifest.json` first, then each file it lists into a new empty
 directory, each checked against the manifest and the release's own size and
 digest as it arrives), the local worktree whose HEAD is the tag (its
-`.artifacts/0.36.5/release`, which is step 6), or a rebuild in a fresh
-`../lawspec-wt/release-0.36.5` worktree of the tag, which takes hours and is
+`.artifacts/0.37.0/release`, which is step 6), or a rebuild in a fresh
+`../lawspec-wt/release-0.37.0` worktree of the tag, which takes hours and is
 announced before it starts. When none works, the command lists every reason.
 A downloaded bundle is untrusted: it is unpacked into a new empty directory,
 and every file must match `manifest.json` and, where the tag commits a record
@@ -263,18 +263,18 @@ failed), and exits non-zero if any channel failed.
 
 | Channel | Already published when | Published by |
 |---|---|---|
-| `github` | release `v0.36.5` exists and its assets match by name, size and digest | the REST API: it creates the release with the version's `CHANGELOG.md` section as the notes and attaches one asset per bundle file and `manifest.json` |
-| `npm` | `npm view name@0.36.5 dist.integrity` equals the bundle's SHA-512 | `ax publish --npm`: the platform packages first, then `@goforgedev/core`, then `lawspec` (tagged `latest`), through `npm publish` on your terminal |
+| `github` | release `v0.37.0` exists and its assets match by name, size and digest | the REST API: it creates the release with the version's `CHANGELOG.md` section as the notes and attaches one asset per bundle file and `manifest.json` |
+| `npm` | `npm view name@0.37.0 dist.integrity` equals the bundle's SHA-512 | `ax publish --npm`: the platform packages first, then `@goforgedev/core`, then `lawspec` (tagged `latest`), through `npm publish` on your terminal |
 | `maven` | each POM's SHA-1 on `repo1.maven.org` equals the staged one | `ax publish --mvn` |
 | `pypi` | each file's SHA-256 on PyPI equals the bundle's | `ax publish --pypi` |
-| `go` | `hosts/go/v0.36.5` on `origin` names the commit of `v0.36.5` | `ax publish --go`: the annotated tag `hosts/go/v0.36.5` (`tag_prefix = "hosts/go/"`), pushed alone, then ax waits for the module proxy and pkg.go.dev to serve it |
+| `go` | `hosts/go/v0.37.0` on `origin` names the commit of `v0.37.0` | `ax publish --go`: the annotated tag `hosts/go/v0.37.0` (`tag_prefix = "hosts/go/"`), pushed alone, then ax waits for the module proxy and pkg.go.dev to serve it |
 
 The four ax channels share one way of working. ax refuses anything but a clean
 checkout of the tag, so publish makes (or reuses) a worktree of the tag,
-`../lawspec-wt/publish-0.36.5` (an existing `maven-0.36.5` is reused, which
+`../lawspec-wt/publish-0.37.0` (an existing `maven-0.37.0` is reused, which
 keeps its ax state), puts the verified bundle files into the ignored
-`.artifacts/publish/0.36.5/` of it (hard links where it can, else copies; the
-npm packages under `goforgedev-<name>-0.36.5.tgz`, so that `assayxport.toml`
+`.artifacts/publish/0.37.0/` of it (hard links where it can, else copies; the
+npm packages under `goforgedev-<name>-0.37.0.tgz`, so that `assayxport.toml`
 can name them without the content hash a compiler package carries) and the
 Maven staging repository into the ignored `hosts/jvm/target/central-staging`,
 and runs `ax publish --npm|--mvn|--pypi|--go` there. What each target
@@ -295,7 +295,7 @@ the repository and are never printed:
 - npm: your `npm login`.
 - ax v0.27.0 or newer (the release that adds the npm, PyPI and Go targets),
   on `PATH` or named by `AX`. It reads its own credentials; `lawspec-dev`
-  never does. It keeps its progress in `.assayxport/releases/0.36.5.<target>.json`
+  never does. It keeps its progress in `.assayxport/releases/0.37.0.<target>.json`
   of the tag worktree and resumes from it.
 - npm: your `npm login`, or `NPM_TOKEN`.
 - Maven Central: `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`, or the
@@ -314,7 +314,7 @@ Tests point the endpoints that the checks read elsewhere with
 "already published, matches". For npm alone:
 
 ```sh
-npm view lawspec@0.36.5 version dist.integrity
+npm view lawspec@0.37.0 version dist.integrity
 npm view lawspec dist-tags
 ```
 

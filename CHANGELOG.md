@@ -4009,7 +4009,8 @@ A maintenance release. The language, generated code and API are unchanged from
   machine-sized bindings reject an architecture mismatch. Rust adapters take
   owned values.
 
-[Unreleased]: https://github.com/brain-fuel/lawspec/compare/v0.36.5...HEAD
+[Unreleased]: https://github.com/brain-fuel/lawspec/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/brain-fuel/lawspec/compare/v0.36.5...v0.37.0
 [0.36.5]: https://github.com/brain-fuel/lawspec/compare/v0.36.4...v0.36.5
 [0.36.4]: https://github.com/brain-fuel/lawspec/compare/v0.36.3...v0.36.4
 [0.36.3]: https://github.com/brain-fuel/lawspec/compare/v0.36.2...v0.36.3

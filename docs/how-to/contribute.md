@@ -100,7 +100,7 @@ To build and install a local archive:
 
 ```sh
 npm pack ./npm
-npm install --save-dev ./lawspec-0.36.5.tgz
+npm install --save-dev ./lawspec-0.37.0.tgz
 ```
 
 ## Generated files
