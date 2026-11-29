@@ -19,11 +19,12 @@ qualifiedDataName = concatMap capitalize . words . map (\c -> if isAlphaNum c th
     capitalize [] = []
     capitalize (c : cs) = toUpper c : cs
 
--- | A product has exactly one constructor. Targets represent it as one native
--- record, struct or class named after the type, with no separate constructor
--- name; sums get a closed family of cases.
+-- | A product is a record or wrapper (LawSpec.Core.productDeclaration).
+-- Targets represent it as one native record, struct or class named after the
+-- type, with no separate constructor name; sums, including a `one of` with a
+-- single case, get a closed family of cases. ref:DEC-one-case-sums
 isProduct :: C.DataDeclaration -> Bool
-isProduct declaration = length (C.dataConstructors declaration) == 1
+isProduct = C.productDeclaration
 
 -- Products retain the public type's parameters. A sum case owns only open
 -- indices and existentials, so fixed index equations also determine the native

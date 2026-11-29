@@ -638,7 +638,7 @@ constructorTypeRef env d = if needsConstructorAlias env d then constructorAlias 
 -- | A record: one constructor with fields (as LawSpec.DotNet.Data makes it).
 isRecord :: DataDeclaration -> Bool
 isRecord d = case dataConstructors d of
-  [c] -> not (null (constructorFields c)) && null (constructorExistentials c)
+  [c] -> productDeclaration d && not (null (constructorFields c)) && null (constructorExistentials c)
   _ -> False
 
 -- | The module's function from a comparison's sign to an Ordering, made

@@ -23,7 +23,7 @@
   "types": "index.d.ts",
   "devDependencies": {"@modelcontextprotocol/server": "2.4.0", "edn-data": "1.2.2", "tar": "7.5.22", "zod": "4.6.7"},
   "optionalDependencies": {
-    "ricestax": "0.4.3",
+    "ricestax": "0.5.0",
     "wasm-platform-kit": "0.2.0",
     "@goforgedev/compiler-darwin-arm64": /*@ version @*/,
     "@goforgedev/compiler-darwin-x64": /*@ version @*/,

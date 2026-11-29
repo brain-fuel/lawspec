@@ -48,7 +48,7 @@ call `ParsePort.render(...)`. Two units can therefore both define `render(Int)`.
 
 ## Native representations
 
-A product, a type with one constructor, is a `data class` named after the type
+A product, a record or wrapper, is a `data class` named after the type
 (a `data object` when it has no fields). A sum is a sealed interface with a
 `data class` per constructor, or a `data object` for a constructor without
 fields, so `when` is exhaustive without casts. For:
@@ -83,8 +83,7 @@ a generic sum is a class with value equality, such as `Chain.Stop<T>()`.
 | `Int8`…`Int64` | `Byte`, `Short`, `Int`, `Long` |
 | `UInt8`…`UInt32` | The next wider signed type |
 | `UInt64`, arbitrary and machine-sized integers | `BigInteger`, with domain checks |
-| `Integer` result | `Number`: any of `Int`, `Long`, `BigInteger`; non-integral values are rejected |
-| `Integer` argument | `BigInteger` |
+| `Integer`, in every position | `BigInteger` |
 | `Decimal`, `Rational` | `BigDecimal`, `LawSpecRuntime.Ratio` |
 | `Duration` | `kotlin.time.Duration` of whole microseconds |
 | Complex | `LawSpecRuntime.Complex` |

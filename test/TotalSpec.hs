@@ -275,7 +275,12 @@ test_checkedDefinitionsExecuteTotallyInCore = describe "checked Core total defin
     mapM_ (\(unit, path) -> (map artifactPath <$> (compileCore 64 defaultGeneration
         [total,Source "collision.lawspec" ("unit " ++ unit ++ "\necho :: Bool -> Bool\nend unit\n")]
         >>= planTesting >>= emitPlan "python")) `shouldSatisfy` either (const False) (elem path))
-      [("example", "src/example/__init__.py"), ("example.total.child", "src/example/total/__init__.py")]
+      [("example", "src/example/__init__.py"), ("example.total.child", "src/example/total/child.py")]
+    -- A unit with nothing to adapt (example.total only defines) has no stub, so
+    -- it has no __init__.py either; the package stays importable as a namespace.
+    (map artifactPath <$> (compileCore 64 defaultGeneration
+        [total,Source "collision.lawspec" "unit example.total.child\necho :: Bool -> Bool\nend unit\n"]
+        >>= planTesting >>= emitPlan "python")) `shouldSatisfy` either (const False) (notElem "src/example/total/__init__.py")
     mapM_ (\name -> (compileCore 64 defaultGeneration [Source "collision.lawspec"
         ("unit total\nfunction " ++ name ++ " (x :: Int8) -> Int8 is x end function\nend unit")]
         >>= planTesting >>= emitPlan "python") `shouldSatisfy`

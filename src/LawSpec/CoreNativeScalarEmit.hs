@@ -341,8 +341,7 @@ nativeScalarProductWithCompanions pekko companions network javaStyle adapterBind
     native (C.Constructor "Either" [C.TypeArgument a,C.TypeArgument b]) | go = "LawSpecEither[" ++ nativeField a ++ ", " ++ nativeField b ++ "]"
     native t = maybe valueType id (nativeRepresentation target (key t))
     towerResult t = t == Named "Integer"
-    stubResult t | kt && towerResult t = "Number"
-                 | hs && towerResult t = "LS.IntegerValue"
+    stubResult t | hs && towerResult t = "LS.IntegerValue"
                  | otherwise = native t
     nativeField t = if t == Named "Unit" then valueType else native t
     jvmSumType constructor fields = "LawSpecRuntime." ++ constructor ++ "<" ++ intercalate ", " (map (if kt then id else boxed) fields) ++ ">"
@@ -539,8 +538,8 @@ nativeScalarProductWithCompanions pekko companions network javaStyle adapterBind
     ktCodecCall ty method value = case lookup (show ty) ktCodecNames of
       Just n -> KotlinExpr.call (n ++ "." ++ method) [value]
       Nothing -> KotlinLayout.chain (java (ktFullCodecReceiver ty)) [(method, [value])]
-    -- The abstract Integer result is tower-polymorphic: adapters may return any
-    -- integral Number, and the runtime bridge discharges the logical domain.
+    -- An Integer result is a BigInteger; the runtime bridge discharges the
+    -- logical domain. ref:DEC-jvm-integer-biginteger
     ktNativeResult ty value | towerResult ty = KotlinExpr.call "LawSpecRuntime.fromNative"
       [Doc.text (q "Integer"),value,Doc.text "MACHINE_BITS"]
     ktNativeResult ty value = ktCodecCall ty "encode" value

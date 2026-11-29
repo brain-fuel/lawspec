@@ -114,7 +114,7 @@ spec = describe "the Canon provider" $ do
         fetches :: World -> [String]
         fetches world' = [fetchUrl request | SomeEffect (Fetch request) <- worldTrace world']
     it "names the unscoped package's tarball and records a digest" $ do
-      url `shouldBe` "https://registry.npmjs.org/ricestax/-/ricestax-0.4.3.tgz"
+      url `shouldBe` "https://registry.npmjs.org/ricestax/-/ricestax-0.5.0.tgz"
       length ricestaxDigest `shouldBe` 64
     it "downloads, verifies and unpacks it, then reuses it" $ do
       let (result, placed) = run (sha ricestaxTarball) world

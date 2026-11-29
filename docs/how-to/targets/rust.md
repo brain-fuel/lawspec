@@ -89,7 +89,7 @@ pub fn successor(value: i8) -> ls::Integer {
 }
 ```
 
-A product, a type with one constructor, is a struct with public fields named
+A product, a record or wrapper, is a struct with public fields named
 after the type (`Pair { first, second }`), or a unit struct when it has no
 fields. A sum is an enum with one variant per constructor. Recursive fields use
 `Box` where needed; `Vec` already provides indirection. Unused type parameters

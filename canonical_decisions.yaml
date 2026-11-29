@@ -431,7 +431,7 @@ DEC-adapter-ownership:
   status: decided
   question: Which files does generation own, and how does it avoid overwriting user code?
   answer: |
-    Adapters, build files and application code belong to the user; tests, runtimes, data types, schemas, codecs, checked definitions and binding bridges are generated and listed with content hashes in .lawspec/generated.json. A generated file that was edited, or a file the manifest does not list, is never overwritten or deleted. Generation plans every write first and writes atomically, aborting if anything changed. Ownership and placement (source or test) are separate. Adapter updates compare a canonical readable reference of the stub, so formatting mode never causes a false update. Recorded in docs/explanation/ownership-and-regeneration.md and to_be_removed/PLAN-0.9.md.
+    Adapters, build files and application code belong to the user; tests, runtimes, data types, schemas, codecs, checked definitions and binding bridges are generated and listed with content hashes in .lawspec/generated.json. A generated file that was edited, or a file the manifest does not list, is never overwritten or deleted. Generation plans every write first and writes atomically, aborting if anything changed. Ownership and placement (source or test) are separate. Adapter updates compare a canonical readable reference of the stub, so formatting mode never causes a false update. Since 0.37.0 a Python unit that declares no functions and owns no abilities gets no adapter stub, because its generated test imports no adapter either; a stub already on disk is never touched. Recorded in docs/explanation/ownership-and-regeneration.md and to_be_removed/PLAN-0.9.md.
   opened: 0.8.0
   decided: 0.9.0
 
@@ -2299,3 +2299,45 @@ DEC-capability-laws:
   opened: 0.35.0
   decided: 0.35.0
   refs: [lean-lawful-functor, why3-clone, idris1-verified-interfaces, idris2-data-list, DEC-capability-instances, DEC-smt-induction, REQ-honest-evidence]
+
+DEC-one-case-sums:
+  status: decided
+  question: Is a `one of` type with a single case a sum or a product on the targets?
+  answer: |
+    Owner decision, 2026-11-18, from an adopter report on 0.34.0. It is a sum. A record or wrapper is a product: its one constructor bears the type's own name (LawSpec.Core.productDeclaration reads that name from the type's identity, because a target may display a type under another name). A `one of` keeps its case, so `type TransformFailure is one of | TransformFailed of type Text end type` is a sealed interface with the case record TransformFailed in Java, as it would be with two cases, and every other target keeps the case the same way. Before, every target collapsed any one-constructor type to a product named after the type, so code that named the declared case did not compile. A case named after its own type stays a product.
+    Precedent. Lean 4, Idris 2 and Rocq keep the two apart in the declaration (structure or record against inductive or data), and a one-constructor inductive keeps its constructor name; Haskell's data keeps it too.
+    Scope. The native type shapes, codecs and constructor names change on every target; the configuration JSON encoding (ArtifactEmit) still writes a one-constructor value without a tag, which is unambiguous.
+  opened: 0.37.0
+  decided: 0.37.0
+  refs: [DEC-native-bindings-typed-identity]
+
+DEC-jvm-integer-biginteger:
+  status: decided
+  question: Which Java and Kotlin type does LawSpec's Integer have at a native boundary?
+  answer: |
+    Owner decision, 2026-11-18, from an adopter report on 0.34.0. java.math.BigInteger, in every position: an argument, a result, an element of a list at any depth, and a record field. Before, arguments were BigInteger while results and fields were java.lang.Number, so an adapter received List<BigInteger> and had to return List<List<Number>>. Number is the abstract class of every numeric type, so it would also let an adapter return a Decimal or a Double; Integer is one type. Number stays reserved for a numeric abstraction that may later be a tower (Real, Complex, Quaternion and so on). The runtime still checks the logical domain of every result.
+  opened: 0.37.0
+  decided: 0.37.0
+  refs: [DEC-native-bindings-typed-identity]
+
+DEC-nested-refinement-draws:
+  status: decided
+  question: How does generation reach a restricted type nested below a law's input, such as a status wrapper bounded to 100..599 inside two sums, without a runtime reading predicates?
+  answer: |
+    An adopter reported, on 0.34.0 and Java, that a law over such a type took 181 s for 100 cases against 0.58 s without the outer sum: the nested integer was drawn from the whole Int32 and the restriction filtered it afterwards. On 0.36 the same law runs in well under a second on every target tried (Java, Kotlin, Scala, Groovy, Clojure, Python, JavaScript, Go, Haskell), most likely because of the 0.35 generator work (DEC-planned-generation), so the slowdown itself was not reproduced; the draw is aimed anyway, so nested restricted values are drawn where the restriction allows instead of found by filtering.
+    The compiler derives each constructor's integer field range from the constructor's own predicates (LawSpec.Bounds.fieldRanges, the same constant-bound reading and 64-bit native clamp as a law input's inputRange) and the Java schema carries it with the field: LawSpecSchema.Field takes an optional Range, emitted by JavaData, the two-argument Field kept. The builder draws such a field from the range when it fits a 32-bit draw and otherwise from the whole type. The constructor's predicates still check every built value, so the range only aims; a restriction no range describes filters exactly as before, and no evidence status changes.
+    Precedent: SPARK/Ada subtype ranges, and QuickCheck's choose over a refinement's bounds, applied to constructor fields. Trust boundary: a wrong range could narrow coverage but never admit an invalid value, because validation and the predicates run unchanged.
+    Discards. Where a restriction cannot be aimed, the Java builder counts what its filter discards per type and reports once on standard error when most of at least 20 draws were discarded. The vacuity reach counters count a law's guards, not a generator's rejections, so there was no shared channel to reuse.
+    Targets: Java, and Groovy and Clojure through the Java schema and runtime. Kotlin and Scala have their own builders and are unchanged, as are the other runtimes; none showed the slowdown.
+  opened: 0.37.0
+  decided: 0.37.0
+  refs: [DEC-planned-generation]
+
+DEC-ghc-9-14:
+  status: decided
+  question: Which GHC builds LawSpec natively, its native compilers and Canon bundles, and the Haskell projects it generates, now that GHC 9.10.3's runtime hung parallel test runs?
+  answer: |
+    GHC 9.14.1 over the same LTS 24.58 snapshot, for LawSpec and for generated Haskell projects alike, decided by the owner on 2026-11-22 for the next release not yet through CI, 0.37.0, together with canon 0.3.0 and Rice's Tax 0.5.0. On 9.10.3 the debug runtime showed every test thread of a parallel run blocked on a black hole no running thread owned, the lost wakeup of GHC #26324, fixed in 9.14.1: 9.10.3 hung 7 runs in 40, 9.14.1 none. No Stackage snapshot ships 9.14 yet, so stack.yaml sets compiler: ghc-9.14.1 and allow-newer, and lists as extra-deps the boot packages 9.14 needs newer than the snapshot's: directory 1.3.11.0 (1.3.10.1, which wasm/cabal.project.freeze pins, does not build natively; boot packages are outside the dependency drift check) and process 1.6.30.0 with its os-string flag, and for LawSpec Cabal and Cabal-syntax 3.16.0.0, since cabal-doctest 1.0.12 does not build against 3.18. The Linux toolchain image takes 9.14.1's Alpine 3.22 bindists. The WebAssembly core already used wasm32-wasi-ghc 9.14.1. A generated project gets the same compiler, allow-newer, and directory and process extra-deps, which hspec, hedgehog, hspec-hedgehog, network, and the crypto handlers were checked to build and test with; doctor accepts 9.14. GHC 9.14 knows Unicode 17.0, so the escapes LawSpec writes for characters newer than 9.10's Unicode 15.1 are no longer needed but remain valid.
+    Float inwards is off (owner, 2026-11-28). GHC 9.14.1 miscompiled the models acceptance adapter at -O1: it read garbage (-4035225264244916224), while the same project passed on 9.10.3, and on 9.14.1 at -O0 or with -fno-float-in. -dcore-lint reports "in result of Float inwards: Mismatch in type between binder and occurrence", and a 20-line program (atomicModifyIORef' over a pair of an Int32 and a Map Int32 Int64, read with Map.findWithDefault) reproduces it; with -fno-float-in it is Lint-clean and prints the right result. So the native build (stack.yaml ghc-options "$everything"), the WebAssembly core (wasm/cabal.project package *) and every generated project's stack.yaml build all packages, dependencies included, with -fno-float-in. The pass only moves a let binding inward toward its use, so turning it off changes allocation, never a result. The owner chose this over returning to 9.10.3, which brings back the hang, or waiting for a fixed 9.14 with no date. Remove the flag when a GHC release fixes the pass and the acceptance suites pass without it.
+  opened: 0.37.0
+  decided: 0.37.0

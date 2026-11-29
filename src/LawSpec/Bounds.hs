@@ -1,6 +1,6 @@
 -- | Constant integer bounds from refinements, so generators draw from the
 -- range a refinement allows instead of filtering a whole type's range.
-module LawSpec.Bounds (bounds, inputRange, drawRange) where
+module LawSpec.Bounds (bounds, inputRange, drawRange, fieldRanges) where
 
 import qualified LawSpec.Core as C
 import LawSpec.Scalar (Scalar(..), integerBounds, isInteger)
@@ -45,8 +45,12 @@ bounds binder = foldl tighten (Nothing, Nothing) . concatMap conjuncts
 -- bounds its refinements put on it. Nothing for other inputs, or when the
 -- refinements set no bound.
 inputRange :: Int -> C.Quantifier -> Maybe (Integer, Integer)
-inputRange bits q = case C.binderType (C.quantifiedBinder q) of
-  C.Constructor n [] | isInteger n, (lo, hi) <- bounds (C.binderId (C.quantifiedBinder q)) (C.quantifiedPredicates q)
+inputRange bits q = binderRange bits (C.quantifiedBinder q) (C.quantifiedPredicates q)
+
+-- | An integer binder's range under the predicates that bound it.
+binderRange :: Int -> C.Binder -> [C.Expr] -> Maybe (Integer, Integer)
+binderRange bits binder predicates = case C.binderType binder of
+  C.Constructor n [] | isInteger n, (lo, hi) <- bounds (C.binderId binder) predicates
                      , lo /= Nothing || hi /= Nothing ->
     let typed = integerBounds bits n
         low = maximum (concat [[l | Just l <- [lo]], [fst t | Just t <- [typed]], [-2 ^ (256 :: Int) | lo == Nothing && typed == Nothing && n /= "BigUInt"], [0 | n `elem` ["BigUInt", "Natural"], lo == Nothing]])
@@ -55,6 +59,20 @@ inputRange bits q = case C.binderType (C.quantifiedBinder q) of
     in if low <= high && low >= -(2 ^ (63 :: Int)) && high <= 2 ^ (64 :: Int) - 1 && (low >= 0 || high < 2 ^ (63 :: Int))
          then Just (low, high) else Nothing
   _ -> Nothing
+
+-- | The range each integer field of a data constructor may take under the
+-- constructor's own predicates (a wrapper's restriction, a record's field
+-- refinement), by field position. A runtime draws a nested value from it
+-- instead of from the field's whole type and filtering the restriction after,
+-- which discards nearly every draw when the range is narrow. Fields the
+-- predicates do not bound, and non-integer fields, are absent: they draw as
+-- before. The predicates still run on every built value.
+-- ref:DEC-nested-refinement-draws
+fieldRanges :: Int -> C.DataConstructor -> [(Int, (Integer, Integer))]
+fieldRanges bits constructor =
+  [ (index, range)
+  | (index, binder) <- zip [0 ..] (C.constructorFields constructor)
+  , Just range <- [binderRange bits binder (C.constructorPredicates constructor)] ]
 
 -- | The range a strategy's any draws an integer from: its own refinement's,
 -- when the strategy declares a refined type, or else the law input's when it

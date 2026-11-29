@@ -133,8 +133,11 @@ test_structuralTypesHaveOneRegistryAndNativeDeclarations = do
         Right code -> do
           code `shouldSatisfy` isInfixOf "type First interface"
           code `shouldSatisfy` isInfixOf "type Second interface"
-          code `shouldSatisfy` isInfixOf "type Box[T0 any] struct"
+          -- Box's one case is named Wrap, so Box is a sum. ref:DEC-one-case-sums
+          code `shouldSatisfy` isInfixOf "type Box[T0 any] interface"
+          code `shouldSatisfy` isInfixOf "type BoxWrap[T0 any] struct"
           code `shouldSatisfy` isInfixOf "type Envelope struct"
+          code `shouldNotSatisfy` isInfixOf "type Envelope interface"
     it "keeps slice recursion, phantom arguments and finite nested products as structs" $ do
       let tree = decl "Tree" [] [ctor "Tree" [app "List" [scalarType "Tree"]]]
           phantom = decl "Phantom" [Id "a"] [ctor "Phantom" []]

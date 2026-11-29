@@ -16,11 +16,12 @@ FROM docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5
 # Set by podman build from --platform: amd64 or arm64.
 ARG TARGETARCH
 
-# LTS 24.58's compiler (stack.yaml); the arm64 and x86-64 Alpine bindists
-# from downloads.haskell.org/~ghc/9.10.3/SHA256SUMS.
-ARG GHC_VERSION=9.10.3
-ARG GHC_SHA256_AMD64=0253c087da23aabfb6521e741cd3a35d3fcde201d74e34cd293b2bbde722432d
-ARG GHC_SHA256_ARM64=4866d3b241c59860f2f6eaa2a5e96632113e57100b911ff8aa936665cc0045fe
+# stack.yaml's compiler, GHC 9.14.1 over LTS 24.58 (ref:DEC-ghc-9-14); the
+# arm64 and x86-64 Alpine 3.22 bindists from
+# downloads.haskell.org/~ghc/9.14.1/SHA256SUMS.
+ARG GHC_VERSION=9.14.1
+ARG GHC_SHA256_AMD64=7f082fede580b3c19d6571483993a97ab78c0a121e2200b4247881bb1389dbbe
+ARG GHC_SHA256_ARM64=2bdad0992bad9c37cdba8ee8a5a14690b24c325be507b1ae7464510e5be37818
 
 # The stack the macOS builds use, from its GitHub release's .sha256 files.
 ARG STACK_VERSION=3.11.1
@@ -58,7 +59,7 @@ RUN set -eu; \
       *) echo "unsupported TARGETARCH $TARGETARCH" >&2; exit 2 ;; \
     esac; \
     cd /tmp; \
-    ghc_archive="ghc-$GHC_VERSION-$ghc_arch-alpine3_18-linux.tar.xz"; \
+    ghc_archive="ghc-$GHC_VERSION-$ghc_arch-alpine3_22-linux.tar.xz"; \
     curl -fsSLo "$ghc_archive" "https://downloads.haskell.org/~ghc/$GHC_VERSION/$ghc_archive"; \
     echo "$ghc_sha  $ghc_archive" | sha256sum -c -; \
     tar -xJf "$ghc_archive"; \

@@ -55,10 +55,11 @@ Maven's `sourceDirectory` and `testSourceDirectory` at them.
 Generated code uses native named products and sums, with type parameters
 visible in public declarations and adapter signatures:
 
-- a product, a type with one constructor, is a record named after the type:
+- a product, a record or wrapper, is a record named after the type:
   `type Drink is Drink size :: Size shots :: Int32 end` becomes
   `public record Drink(Size size, Integer shots)`, read as `drink.shots()`;
-- a sum is a sealed interface with a nested record per constructor:
+- a sum, including a `one of` with a single case, is a sealed interface with
+  a nested record per constructor:
   `type Size is | Small | Large end` becomes `sealed interface Size` with
   `Size.Small` and `Size.Large`, so a `switch` over it is exhaustive:
 
@@ -89,9 +90,9 @@ Scalars use native Java types where they represent the whole domain:
 - other domains, including nested `Nullable`/`Optional` states, use the
   generated `LawSpecRuntime.Value` support type.
 
-An adapter whose result is the abstract `Integer` returns any integral
-`Number`: a standard signed wrapper or a `BigInteger`. Non-integral values such
-as `Double` are rejected.
+`Integer` is `BigInteger` in every position: an argument, a result, a list
+element and a record field. `Number` would also admit a `Double` or a
+`BigDecimal`, so it is not used for `Integer`.
 
 An adapter returning `Unit` may return nothing. Machine-sized integers enforce
 the selected 32- or 64-bit range whatever the JVM architecture.

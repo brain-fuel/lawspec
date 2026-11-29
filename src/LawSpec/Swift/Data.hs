@@ -130,10 +130,11 @@ caseName c = escape (camel (C.constructorName c))
 fieldName :: String -> String
 fieldName = escape . camel
 
--- | A record: one constructor with fields and no existentials.
+-- | A record: a declared product (not a `one of` with one case) whose
+-- constructor has fields and no existentials.
 isRecord :: C.DataDeclaration -> Bool
 isRecord d = case C.dataConstructors d of
-  [c] -> not (null (C.constructorFields c)) && null (C.constructorExistentials c)
+  [c] -> C.productDeclaration d && not (null (C.constructorFields c)) && null (C.constructorExistentials c)
   _ -> False
 
 -- | A record that is a struct: one not on a cycle of types stored inline

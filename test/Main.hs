@@ -269,6 +269,7 @@ main = hspec $ do
   VacuitySpec.test_guardsDirectGenerationAndAreReported
   BuiltinsSpec.test_builtInAbilitiesHaveLawfulDefaultHandlers
   BoundsSpec.test_generationStaysWithinRefinedBoundsOnEveryTarget
+  BoundsSpec.test_constructorFieldsCarryTheirRanges
   ECMAScriptSpec.test_javascriptIsLaidOutAsPrettierLaysItOut
   ConditionalSpec.test_conditionalsAreCheckedBranchByBranch
   ManifestServiceSpec.spec
@@ -449,7 +450,9 @@ main = hspec $ do
             filter ((== "user") . ownership) fs `shouldSatisfy` (not . null)
             concatMap artifactContent fs `shouldSatisfy` isInfixOf "2147483647") targets
 
-    it "keeps abstract Integer adapter results polymorphic over the integral tower" $ do
+    -- JVM Integer is BigInteger in every position; Haskell keeps the tower.
+    -- ref:DEC-jvm-integer-biginteger
+    it "gives Integer adapter results BigInteger on the JVM and the tower in Haskell" $ do
       let input = Source "tower.lawspec" "unit example.tower\n\nadd :: Integer -> Integer -> Integer\nlaw \"|add commutes| is definition : for all (x :: Integer) (y :: Integer) => add x y = add y x end for all end definition end law\nend unit\n"
           user fs = concatMap artifactContent (filter ((== "user") . ownership) fs)
           everything = concatMap artifactContent
@@ -460,8 +463,8 @@ main = hspec $ do
           Right fs -> do
             user fs `shouldSatisfy` isInfixOf signature
             everything fs `shouldSatisfy` isInfixOf bridge)
-          [ ("java","public static Number add(","LawSpecRuntime.fromNative(")
-          , ("kotlin","java.math.BigInteger): Number","LawSpecRuntime.fromNative(")
+          [ ("java","public static java.math.BigInteger add(","LawSpecRuntime.fromNative(")
+          , ("kotlin","java.math.BigInteger): java.math.BigInteger","LawSpecRuntime.fromNative(")
           , ("haskell","-> LS.IntegerValue","LS.fromNative") ]
 
     it "retains executable laws even without implementation functions" $ do

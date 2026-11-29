@@ -59,10 +59,10 @@ stack project's executable on the same toolchains.
 ### Linux: fully static, against musl
 
 Both Linux builds run in the image `tools/native/Containerfile` describes:
-Alpine (musl) with GHC 9.10.3's Alpine bindist, stack 3.11.1 and the static
+Alpine (musl) with GHC 9.14.1's Alpine 3.22 bindist, stack 3.11.1 and the static
 libraries, plus Git and `shasum` for `tools/build-canon.sh`. The base image is pinned by digest and GHC's and stack's archives
 by SHA-256. The script builds the image the first time
-(`localhost/lawspec-native-toolchain:ghc-9.10.3-arm64`, `-amd64`) and keeps
+(`localhost/lawspec-native-toolchain:ghc-9.14.1-arm64`, `-amd64`) and keeps
 it, and keeps each architecture's stack package cache in the podman volume
 `lawspec-native-stack-<arch>`. The build container itself is removed when the
 build ends, whether it succeeded or not.
@@ -100,7 +100,7 @@ first build in a new root installs GHC and compiles every dependency.
 The script downloads stack's x86-64 macOS release (checked by SHA-256) into
 `.tools/darwin-x64/` (ignored by git) and runs it under `arch -x86_64` with
 `STACK_ROOT=.tools/darwin-x64/stack-root-macos-<target>`, a `PATH` of system directories
-only, and `system-ghc: false`. stack installs the x86-64 GHC 9.10.3 there.
+only, and `system-ghc: false`. stack installs the x86-64 GHC 9.14.1 there.
 Nothing touches `~/.stack`, `~/.ghcup` or the arm64 toolchain. GHC's macOS
 builds keep GMP inside the runtime, and libffi and libiconv are the system's,
 so the build fails if `otool -L` finds a library outside `/usr/lib` or
@@ -198,6 +198,6 @@ podman machine stop
 ```
 
 To reclaim the space, remove the images and the package caches:
-`podman rmi localhost/lawspec-native-toolchain:ghc-9.10.3-arm64 localhost/lawspec-native-toolchain:ghc-9.10.3-amd64`
+`podman rmi localhost/lawspec-native-toolchain:ghc-9.14.1-arm64 localhost/lawspec-native-toolchain:ghc-9.14.1-amd64`
 and `podman volume rm lawspec-native-stack-arm64 lawspec-native-stack-amd64`.
 The next build recreates them.

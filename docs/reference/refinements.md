@@ -34,7 +34,7 @@ An adapter whose result is `Integer` may return:
 | --- | --- |
 | Python | `int`, but not `bool` |
 | JavaScript, TypeScript | `bigint`, or a safe integral `number` |
-| Java, Kotlin | Any standard signed integral wrapper or `BigInteger`, as `Number` |
+| Java, Kotlin | `BigInteger` |
 | Go | Any signed or unsigned integer, or a `big.Int` value or pointer, as `any` |
 | Haskell | `IntegerValue`, built with `integerValue :: Integral a => a -> IntegerValue` |
 | Rust | `Integer`, built with `.into()` from any native integer |

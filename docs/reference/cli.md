@@ -619,7 +619,9 @@ test or the run failed, and 2 when nothing failed but a law was
 [vacuous](refinements.md#guards-and-reach): its generated tests passed
 without one case reaching a guarded consequence. Each guarded law is listed
 after the summary with `n of m generated cases reached the consequence`, or
-`reach unknown` on a target whose tests do not count it. A vacuous law is not
+`reach unknown` with the reason: the target's tests do not count it, or a
+known discrepancy reproduced by an example, so the property did not run. A
+vacuous law is not
 recorded as passed, so the next run tests it again.
 
 A law's [harness](language/harness.md) shapes the run: a skipped law has no

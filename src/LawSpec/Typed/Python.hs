@@ -214,7 +214,7 @@ fieldless :: DataDeclaration -> Bool
 fieldless d = not (null (dataConstructors d)) && all (null . constructorFields) (dataConstructors d)
 
 isProductType :: DataDeclaration -> Bool
-isProductType d = length (dataConstructors d) == 1 && not (fieldless d)
+isProductType d = productDeclaration d && not (fieldless d)
 
 rankOf :: DataDeclaration -> DataConstructor -> Int
 rankOf d c = fromMaybe 0 (lookup (constructorId c) (constructorRanks d))

@@ -65,7 +65,7 @@ cat >"$staging/package.json" <<JSON
 {
   "name": "@goforgedev/canon-$platform",
   "version": "$version",
-  "description": "Canon $canon_version for LawSpec's lawspec project on $platform: the native canon executable and Rice's Tax 0.4.3's grammar presets.",
+  "description": "Canon $canon_version for LawSpec's lawspec project on $platform: the native canon executable and Rice's Tax 0.5.0's grammar presets.",
   "license": "MIT",
   "os": ["$os"],
   "cpu": ["$cpu"],
@@ -76,7 +76,7 @@ cat >"$staging/README.md" <<MARKDOWN
 # @goforgedev/canon-$platform
 
 Canon $canon_version, built natively for $platform, with the grammar presets
-of Rice's Tax 0.4.3. The LawSpec Node host runs it for \`lawspec project\`;
+of Rice's Tax 0.5.0. The LawSpec Node host runs it for \`lawspec project\`;
 \`canon.json\` names the commits it was built from. Install \`lawspec\`, not
 this package.
 MARKDOWN

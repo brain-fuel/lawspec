@@ -28,7 +28,7 @@
 #   --jobs <n>        stack's parallel package builds (default: 2)
 #   --cpus <n>        the container's CPU limit (default: 4)
 #   --image <name>    the toolchain image (default:
-#                     localhost/lawspec-native-toolchain:ghc-9.10.3-<arch>,
+#                     localhost/lawspec-native-toolchain:ghc-9.14.1-<arch>,
 #                     built from tools/native/Containerfile when missing)
 # Results in the output directory: the stripped executable (or the Canon
 # bundle), ghc.txt (the
@@ -44,7 +44,7 @@
 set -euo pipefail
 repository="$(cd "$(dirname "$0")/.." && pwd)"
 
-ghc_version=9.10.3
+ghc_version=9.14.1
 stack_version=3.11.1
 stack_sha256_osx_x86_64=603db63eef6246b02dd042e446686f61e3410ee9ef73cb3838314e24468fb290
 # The oldest macOS the darwin builds run on. clang reads

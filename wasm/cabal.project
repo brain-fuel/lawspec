@@ -5,8 +5,7 @@ packages: . ..
 -- and normalization rejection controls cover this narrow compatibility override.
 allow-newer: unicode-data:base
 
--- GHC 9.14.1's float-inwards pass can miscompile (Core Lint reports a binder
--- and its occurrence with different types in LawSpec.Memo's eviction); it is
--- off for every package. The flag moves allocations, never a result.
+-- GHC 9.14.1's float-inwards pass can miscompile; it is off for every package,
+-- as in the native build (stack.yaml). ref:DEC-ghc-9-14
 package *
   ghc-options: -fno-float-in

@@ -35,7 +35,7 @@ nativeCanon, ricestaxCanon :: CanonTool
 nativeCanon = CanonTool ["/opt/canon/canon"] "/opt/canon/presets"
 ricestaxCanon = CanonTool ["/opt/node", "/opt/ricestax/bin/ricestax.mjs", "canon"] "/opt/canon/presets"
 
--- | A small presets folder in ricestax@0.4.3's layout.
+-- | A small presets folder in ricestax@0.5.0's layout.
 presetsCatalog :: String
 presetsCatalog =
   "{\n  \"go\": {\"extensions\": [\".go\"], \"lexer\": \".ricestax/grammars/golang/GoLexer.g4\"},\n  \"folio\": {\"extensions\": [\".md\"], \"embeds\": {\"go\": {\"language\": \"go\"}, \"calm\": {\"language\": \"calm\"}}, \"start\": \"document\"},\n  \"calm\": {\"extensions\": [\".calm.json\"]}\n}\n"
@@ -85,7 +85,7 @@ specsManifest = "{:manifest-version 1 :component {:name \"p\" :version \"0.1.0\"
 canon :: String -> Program
 canon version request = case drop 1 (spawnArguments request) of
   ["version"] -> Just (0, BC.pack ("canon " ++ version ++ "\n"), BC.empty)
-  ["check"] -> Just (0, BC.pack "{\"findings\": []}\n", BC.empty)
+  ["check", "--all"] -> Just (0, BC.pack "{\"findings\": []}\n", BC.empty)
   ["decisions"] -> Just (2, BC.pack "2 open decisions\n", BC.pack "review needed\n")
   _ -> Just (1, BC.empty, BC.empty)
 
@@ -122,7 +122,7 @@ spec = describe "lawspec project and lawspec examples" $ do
     fmap (":name \"p\"" `isInfixOf`) (file "/w/p/lawspec.edn" world) `shouldBe` Just True
     let (again, world') = run ["project", "adopt", "--json"] world {worldStdout = BC.empty}
     again `shouldBe` Completed 0
-    out world' `shouldSatisfy` ("{\n  \"root\": \"/w/p\",\n  \"manifest\": \"preserved\",\n  \"canon\": \"preserved\",\n  \"canonSetup\": \"ricestax@0.4.3\"," `isPrefixOf`)
+    out world' `shouldSatisfy` ("{\n  \"root\": \"/w/p\",\n  \"manifest\": \"preserved\",\n  \"canon\": \"preserved\",\n  \"canonSetup\": \"ricestax@0.5.0\"," `isPrefixOf`)
     worldFiles world' `shouldBe` worldFiles world
   it "checks the project before anything is written" $ do
     let failed arguments world = let (outcome, after) = run arguments world in (outcome, err after, worldFiles after == worldFiles world)
@@ -132,7 +132,7 @@ spec = describe "lawspec project and lawspec examples" $ do
       `shouldBe` (Completed 1, "lawspec: lawspec.json is no longer supported; use lawspec.edn\n", True)
     failed ["project", "init"] (text "/w/p/.ricestax/languages.json" "{}\n" empty)
       `shouldBe` (Completed 1, "lawspec: .ricestax exists without canon.yaml; review the incomplete Canon setup\n", True)
-  it "sets Canon up with the presets the host ships, as ricestax@0.4.3's setup does" $ do
+  it "sets Canon up with the presets the host ships, as ricestax@0.5.0's setup does" $ do
     let (outcome, world) = runShipped nativeCanon ["project", "init"] (shipped empty)
     (outcome, err world) `shouldBe` (Completed 0, "")
     out world `shouldBe` "LawSpec created; Canon created in /w/p. Add an application with lawspec init --target <language>.\n"
@@ -153,7 +153,7 @@ spec = describe "lawspec project and lawspec examples" $ do
     let project = text "/w/p/canonical_refs.yaml" "refs: []\n" (shipped empty)
         (outcome, world) = runShipped nativeCanon ["project", "adopt", "--languages", "go,folio,go", "--json"] project
     (outcome, err world) `shouldBe` (Completed 0, "")
-    out world `shouldSatisfy` ("\"canon\": \"created\",\n  \"canonSetup\": \"ricestax@0.4.3\"" `isInfixOf`)
+    out world `shouldSatisfy` ("\"canon\": \"created\",\n  \"canonSetup\": \"ricestax@0.5.0\"" `isInfixOf`)
     file "/w/p/.ricestax/languages.json" world `shouldBe` Just "{\n  \"package\": \"ricestax\",\n  \"profiles\": [\n    \"go\",\n    \"folio\"\n  ]\n}\n"
     fmap (\config -> ("\"embeds\": {\n        \"go\": {\n          \"language\": \"go\"\n        }\n      }" `isInfixOf` config, "calm" `isInfixOf` config)) (file "/w/p/canon.yaml" world)
       `shouldBe` Just (True, False)
@@ -165,7 +165,7 @@ spec = describe "lawspec project and lawspec examples" $ do
     filesUnder "/w/p" world `shouldBe` []
     let (missing, world') = run ["project", "init"] empty
     (missing, err world')
-      `shouldBe` (Completed 1, "lawspec: Setting Canon up needs the Canon LawSpec ships (canon 0.2.3 with the ricestax@0.4.3 presets), which this installation lacks. Install LawSpec with its Canon for this platform.\n")
+      `shouldBe` (Completed 1, "lawspec: Setting Canon up needs the Canon LawSpec ships (canon 0.3.0 with the ricestax@0.5.0 presets), which this installation lacks. Install LawSpec with its Canon for this platform.\n")
     worldFiles world' `shouldBe` worldFiles empty
   it "reports status with Canon absent, the definitions and the verification selected" $ do
     let project = text "/w/p/laws/a.lawspec" "unit a\nend unit\n" (text "/w/p/lawspec.edn" specsManifest empty)
@@ -206,7 +206,7 @@ spec = describe "lawspec project and lawspec examples" $ do
     let (outcome, world) = run ["project", "status"] (text "/w/p/canon.yaml" "{}\n" (text "/w/p/laws/a.lawspec" "unit a\nend unit\n" (text "/w/p/lawspec.edn" specsManifest empty)))
     outcome `shouldBe` Completed 2
     take 2 (lines (out world))
-      `shouldBe` [ "canon: {\"status\":\"incomplete\",\"detail\":\"Checking Canon needs the Canon LawSpec ships (canon 0.2.3 with the ricestax@0.4.3 presets), which this installation lacks. Install LawSpec with its Canon for this platform, or set CANON to a matching canon executable.\"}",
+      `shouldBe` [ "canon: {\"status\":\"incomplete\",\"detail\":\"Checking Canon needs the Canon LawSpec ships (canon 0.3.0 with the ricestax@0.5.0 presets), which this installation lacks. Install LawSpec with its Canon for this platform, or set CANON to a matching canon executable.\"}",
                    "definitions: {\"status\":\"passed\",\"diagnostics\":[]}"
                  ]
   it "runs lawspec prove in this process for validate's proof row" $ do

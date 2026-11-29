@@ -371,9 +371,15 @@ lawReach entry statistics
                     [ ("status", JString "unknown"),
                       ( "reason",
                         JString
-                          ( if maybe False isTruthy (member "measured" reach)
-                              then "the run recorded no reach counts for this law"
-                              else "this target does not count reached consequences"
+                          ( if not (maybe False isTruthy (member "measured" reach))
+                              then "this target does not count reached consequences"
+                              -- A known discrepancy's run stops at its first
+                              -- reproduction, and examples and boundary cases
+                              -- run before the property.
+                              else
+                                if isJust (entryField "knownDiscrepancy" entry)
+                                  then "reproduced by an example; the property did not run"
+                                  else "the run recorded no reach counts for this law"
                           )
                       )
                     ]

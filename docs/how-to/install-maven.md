@@ -142,7 +142,7 @@ The launcher also finds the jars in the local Maven repository, or where
 `-Dlawspec.native.jar` (`LAWSPEC_NATIVE_JAR`) and `-Dlawspec.resources.jar`
 (`LAWSPEC_RESOURCES_JAR`) name them. The platform jar also carries the
 Canon that `lawspec project` runs (the `canon` executable and Rice's Tax
-0.4.3's grammar presets); the launcher unpacks it beside the binary, checks
+0.5.0's grammar presets); the launcher unpacks it beside the binary, checks
 the executable's SHA-256 the same way, and names it to `lawspec` with
 `LAWSPEC_CANON` unless that is set. `CANON` still overrides the executable
 for `project status` and `validate`. The binary is unpacked into

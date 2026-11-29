@@ -247,16 +247,16 @@ classNames shownName scope0 datas = let (scope, acc) = foldl pick (scope0, []) d
     pick (scope, acc) d =
       let (chosen, scope') = claim scope (nativeIdentifier "javascript" TypeName (shownName d))
           (variantNames, scope'') = claimAll scope'
-            [chosen ++ nativeIdentifier "javascript" TypeName (constructorName c) | length (dataConstructors d) > 1, c <- dataConstructors d]
-          variants = zip [constructorId c | length (dataConstructors d) > 1, c <- dataConstructors d] variantNames
-          own = [ (constructorId c, chosen) | length (dataConstructors d) == 1, c <- dataConstructors d ]
+            [chosen ++ nativeIdentifier "javascript" TypeName (constructorName c) | not (productDeclaration d), c <- dataConstructors d]
+          variants = zip [constructorId c | not (productDeclaration d), c <- dataConstructors d] variantNames
+          own = [ (constructorId c, chosen) | productDeclaration d, c <- dataConstructors d ]
       in (scope'', (dataId d, chosen) : variants ++ own ++ acc)
 
 fieldless :: DataDeclaration -> Bool
 fieldless d = not (null (dataConstructors d)) && all (null . constructorFields) (dataConstructors d)
 
 isProductType :: DataDeclaration -> Bool
-isProductType d = length (dataConstructors d) == 1 && not (fieldless d)
+isProductType d = productDeclaration d && not (fieldless d)
 
 rankOf :: DataDeclaration -> DataConstructor -> Int
 rankOf d c = fromMaybe 0 (lookup (constructorId c) (constructorRanks d))

@@ -235,7 +235,8 @@ pub mod application;
   }
   #[test] fn checked_layouts_and_recursive_boxes(){
     let logical=packet(3);
-    assert_eq!(logical.value.first.count,3);assert!(logical.value.first.flag);assert_eq!(logical.value.last,7);
+    let lawspec_data::Packet::Packed{value}=&logical;
+    assert_eq!(value.first.count,3);assert!(value.first.flag);assert_eq!(value.last,7);
     let returned=layouts::copy(logical);
     let restored=lawspec_native::_lawspec_to_native_0(returned,&|v|v);
     assert_eq!(restored.tail,7);assert!(restored.enabled);assert_eq!(restored.quantity,3);
@@ -353,7 +354,7 @@ func TestNativeLayouts(t *testing.T){
   original:=canonical.toNative(logical)
   if native.toNative(canonical.fromNative(lawSpecBoundCopy(original))).Quantity!=3{t.Fatal("adapter changed fields")}
   rejected(func(){lawSpecBoundCopyBad(original)})
-  invalid:=original;invalid.Value.First.Count=0
+  invalid:=original.(PacketPacked[uint8]);invalid.Value.First.Count=0
   previous:=application.Calls
   rejected(func(){lawSpecBoundCopy(invalid)})
   if application.Calls!=previous{t.Fatal("invalid input reached native implementation")}
@@ -425,7 +426,7 @@ main=do
       returned=Layouts.copy symbols original
   ensure (Codec.encode canonical returned P.== P.Right logical)
   reject (evaluate (Layouts.copyBad symbols original))
-  let invalid=Data.Packet (Data.${payload} (Data.${details} 0 P.True) 7)
+  let invalid=Data.PacketPacked (Data.${payload} (Data.${details} 0 P.True) 7)
   reject (evaluate (Layouts.copy symbols invalid))
   let chainCodec=Native.chainCodec schema ${bits}
       chain=A.Link{A.next=A.Stop,A.flag=P.True}

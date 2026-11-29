@@ -20,6 +20,17 @@ rapidMinimum = "1.2.0"
 rapidMaximum = "1.4.0"
 rapidDefault = "1.3.0"
 
+-- | The pytest releases a Python project's test extra accepts: the 8.4
+-- patch releases doctor verifies. The acceptance environment stays on an
+-- exact release (test/locks/python.txt).
+pytestRange :: String
+pytestRange = ">=8.4.2,<8.5"
+
+-- | The Hypothesis releases a Python project's test extra accepts: 6.135.26
+-- up to the next major release, as doctor accepts.
+hypothesisRange :: String
+hypothesisRange = ">=6.135.26,<7"
+
 -- | The release of goforge.dev/blake3sum a Go project's go.mod requires: the
 -- Go runtime's BLAKE3. ref:DEC-blake3-port
 blake3sumVersion :: String
@@ -169,7 +180,7 @@ setupAdvice target = lookup target
   , ("javascript", "Use Node 22+, package.json type=module, npm install --save-dev fast-check@4.10.2, and for a program that imports lawspec.crypto or lawspec.network npm install @noble/post-quantum@0.7.1.")
   , ("typescript", "Use Node 22+, package.json type=module, npm install --save-dev fast-check@4.10.2 typescript@5.9.3 @types/node@22.20.4 (and npm install @noble/post-quantum@0.7.1 for a program that imports lawspec.crypto or lawspec.network). Configure tsconfig.json with module=NodeNext, target=ES2022, rootDir=., outDir=dist, include=[\"src/**/*.ts\",\"test/**/*.ts\"].")
   , ("go", "Use Go 1.25+ and go get pgregory.net/rapid@v" ++ rapidDefault ++ " goforge.dev/blake3sum@v" ++ blake3sumVersion ++ " (the second for a program that validates or masks records, whose masks hash with BLAKE3; and github.com/cloudflare/circl@v1.6.5 for a program that imports lawspec.crypto or lawspec.network), then go mod download.")
-  , ("haskell", "Use Stack with lts-24.58, directory and time as dependencies (and, for a program that imports lawspec.crypto, lawspec.network or lawspec.randomness, extra-deps crypton-1.1.5, ram-0.22.1, mlkem-0.2.3.0 and mldsa-0.1.1.0 as dependencies too), and test dependencies hspec, hedgehog, hspec-hedgehog, hspec-discover, and a test/Spec.hs using hspec-discover. Run stack build --test --no-run-tests.")
+  , ("haskell", "Use Stack with lts-24.58 and compiler ghc-9.14.1 (allow-newer: true; extra-deps directory-1.3.11.0 and process-1.6.30.0 with the process flag os-string), directory and time as dependencies (and, for a program that imports lawspec.crypto, lawspec.network or lawspec.randomness, extra-deps crypton-1.1.5, ram-0.22.1, mlkem-0.2.3.0 and mldsa-0.1.1.0 as dependencies too), and test dependencies hspec, hedgehog, hspec-hedgehog, hspec-discover, and a test/Spec.hs using hspec-discover. Run stack build --test --no-run-tests.")
   , ("kotlin", "Use JDK 25, Gradle 9.3.0, Kotlin plugin 2.3.21, JVM target 25, Kotest 5.9.1 (runner, assertions, property), and useJUnitPlatform(); a program that imports lawspec.crypto or lawspec.network also needs Bouncy Castle bcprov-jdk18on 1.86. Run gradle testClasses.")
   , ("scala", "Use JDK 25 and Scala CLI 1.16 (the scala command), with Scala 3.9.0, ScalaCheck 1.20.0 and ScalaTest 3.2.20 (scalatest-funsuite) as test dependencies in project.scala; a program that imports lawspec.crypto or lawspec.network also needs Bouncy Castle bcprov-jdk18on 1.86. Run scala compile --test .")
   , ("erlang", "Use Erlang/OTP 29, Rebar3 3.27.1 and PropEr 1.5.0 as a Hex dependency in the test profile. Configure {eunit_opts, [{print_depth, 100}, {report, {lawspec_beam_report, []}}]}. Run rebar3 as test compile to prepare dependencies, then rebar3 eunit. Custom test directories must be in extra_src_dirs." ++ beamCryptoSetup)
@@ -321,7 +332,7 @@ scaffoldFilesForRelease names release (ActorSettings runtime remote) crypto mini
         , "[project]", "name = \"" ++ projectPackage names ++ "\"", "version = \"0.1.0\"", "requires-python = \">=3.13\""
         , "dependencies = [" ++ intercalate ", "
             (["\"cryptography==50.0.2\"" | crypto] ++ ["\"janus-swi==1.5.3\"" | language=="prolog"]) ++ "]", ""
-        , "[project.optional-dependencies]", "test = [\"pytest==8.4.2\", \"hypothesis==6.135.26\"]", ""
+        , "[project.optional-dependencies]", "test = [\"pytest" ++ pytestRange ++ "\", \"hypothesis" ++ hypothesisRange ++ "\"]", ""
         , "[tool.setuptools.packages.find]", "where = [\"src\"]", ""
         , "[tool.pytest.ini_options]", "pythonpath = [\"src\"]", "testpaths = [\"tests\"]" ]) ]
   "java"
@@ -339,8 +350,18 @@ scaffoldFilesForRelease names release (ActorSettings runtime remote) crypto mini
     [ "require (", "\tgoforge.dev/blake3sum v" ++ blake3sumVersion, "\tpgregory.net/rapid v" ++ rapidDefault, ")", ""
     , "require (", "\tgithub.com/klauspost/cpuid/v2 v2.2.7 // indirect", "\tgolang.org/x/sys v0.29.0 // indirect", ")" ]))]
   "haskell" -> Right
-    [ ("stack.yaml", "snapshot: lts-24.58\npackages: [.]\n" ++
-        (if crypto then "# lawspec.crypto's default handlers and lawspec.network\nextra-deps: [crypton-1.1.5, ram-0.22.1, mlkem-0.2.3.0, mldsa-0.1.1.0]\n" else ""))
+    [ ("stack.yaml", unlines
+        [ "# GHC 9.14.1 over LTS 24.58. No Stackage snapshot ships 9.14 yet, so the"
+        , "# boot packages it needs newer than the snapshot's are extra-deps."
+        , "snapshot: lts-24.58", "compiler: ghc-9.14.1", "allow-newer: true", "packages: [.]"
+        , "flags:", "  process:", "    os-string: true"
+        , "# GHC 9.14.1's float-inwards pass can miscompile; turning it off for"
+        , "# every package changes where a binding is allocated, never a result."
+        , "ghc-options:", "  \"$everything\": -fno-float-in"
+        ] ++
+        (if crypto
+          then "# with lawspec.crypto's default handlers and lawspec.network's\nextra-deps: [directory-1.3.11.0, process-1.6.30.0, crypton-1.1.5, ram-0.22.1, mlkem-0.2.3.0, mldsa-0.1.1.0]\n"
+          else "extra-deps: [directory-1.3.11.0, process-1.6.30.0]\n"))
     , ("package.yaml", unlines
         [ "name: " ++ projectPackage names, "version: 0.1.0", "dependencies: [base, text, bytestring, containers, network, directory, time" ++
             (if crypto then ", crypton, mlkem, mldsa, ram]" else "]")

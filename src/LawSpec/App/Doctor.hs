@@ -54,7 +54,7 @@ compatibility =
     ("javascript", [("fast-check", ("4", "5"))]),
     ("typescript", [("fast-check", ("4", "5")), ("typescript", ("5.9", "5.10")), ("@types/node", ("22", "23"))]),
     ("go", [("go", ("1.22", "1.27")), ("rapid", ("1.2.0", "1.4.0"))]),
-    ("haskell", [("hspec", ("2.11", "2.12")), ("hedgehog", ("1.5", "1.6")), ("hspec-hedgehog", ("0.3.0.0", "0.3.0.1")), ("ghc", ("9.10", "9.11"))]),
+    ("haskell", [("hspec", ("2.11", "2.12")), ("hedgehog", ("1.5", "1.6")), ("hspec-hedgehog", ("0.3.0.0", "0.3.0.1")), ("ghc", ("9.14", "9.15"))]),
     ("kotlin", [("java", ("25", "26")), ("gradle", ("9.1", "9.4")), ("kotlin", ("2.3.21", "2.3.22"))]),
     ("scala", [("java", ("25", "27")), ("scala-cli", ("1.16", "1.17")), ("scala", ("3.9", "3.11")), ("scalacheck", ("1.20.0", "1.21")), ("scalatest", ("3.2.20", "3.3"))]),
     ("clojure", [("java", ("25", "26")), ("clojure", ("1.12", "1.13")), ("test.check", ("1.1.3", "1.2"))]),
@@ -430,7 +430,7 @@ haskell root sourceDir testDir = do
     require (maybe False isTruthy (versionOf dependency)) ("Stack test plan is missing " ++ dependency)
   require (maybe False isTruthy (versionOf "network")) "Stack plan is missing network (a library dependency, for distribution)"
   let starts prefix key = maybe False (isPrefixOf prefix . jsString) (versionOf key)
-  require (starts "2.11." "hspec" && starts "1." "hedgehog" && starts "0.3." "hspec-hedgehog") "Unsupported Hspec/Hedgehog combination; use lts-24.58"
+  require (starts "2.11." "hspec" && starts "1." "hedgehog" && starts "0.3." "hspec-hedgehog") "Unsupported Hspec/Hedgehog combination; use lts-24.58 with GHC 9.14.1"
   entry <- readText (join root (testDir ++ "/Spec.hs"))
   require ("hspec-discover" `isInfixOf` entry) "test/Spec.hs must use hspec-discover"
   require (length cabals == 1) "The Stack profile requires one package per target root"

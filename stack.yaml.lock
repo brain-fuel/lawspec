@@ -60,6 +60,34 @@ packages:
       size: 1779
   original:
     hackage: unordered-containers-0.2.21
+- completed:
+    hackage: Cabal-3.16.0.0@sha256:9972c2bd263168a20bd990962a68d4fd024f50c30a00519a6b942e8871d1bd67,14455
+    pantry-tree:
+      sha256: ddc689c4070a034cacd73c39c1df2673ed16e0b38b5ca476fc6ef2aa87b6f40f
+      size: 12139
+  original:
+    hackage: Cabal-3.16.0.0
+- completed:
+    hackage: Cabal-syntax-3.16.0.0@sha256:9bb3d76ccebf24f7d6f1fdc9579fe33bf0c8fdd45da27afe61a8db4208859c2e,7778
+    pantry-tree:
+      sha256: b4f7100d43e727493fc667b88c4646ab3408920e6d8983eb2187fd2ff7eaee0e
+      size: 11238
+  original:
+    hackage: Cabal-syntax-3.16.0.0
+- completed:
+    hackage: directory-1.3.11.0@sha256:2346c4f0af05c4ed55e77543e94b26f1b82523efd24da986bdd48a8f8a84c5a0,3113
+    pantry-tree:
+      sha256: 1f001380ea6a798f515092cfec2bf45d1bf36445c17ef7b4b5a5a3c4936b46de
+      size: 3396
+  original:
+    hackage: directory-1.3.11.0
+- completed:
+    hackage: process-1.6.30.0@sha256:b74eed77eb3237c4ab6a39f08bcce4712b4486b091712ee20e92c8864f1e80a0,3754
+    pantry-tree:
+      sha256: 70a960bb009d19114daf7a03c7e459a7bf0bfd5834444ab5c1d15b177fe26cb1
+      size: 1869
+  original:
+    hackage: process-1.6.30.0
 snapshots:
 - completed:
     sha256: d4d51e01349a3e51b7aa6c500a9da8b0b578043badaec1d5f210cfe27672f18d

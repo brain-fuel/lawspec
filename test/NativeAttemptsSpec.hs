@@ -279,6 +279,10 @@ spec = describe "native attempts and evidence" $ do
     it "is unknown for a guarded law without counts, and absent for an unguarded one" $ do
       (lawReach guarded [] >>= member "status") `shouldBe` text "unknown"
       fmap jsString (lawReach (setMember "reach" (json "{\"guards\": 1, \"measured\": false}") guarded) [] >>= member "reason") `shouldSatisfy` maybe False ("does not count" `isInfixOf`)
+      fmap jsString (lawReach guarded [] >>= member "reason") `shouldBe` Just "the run recorded no reach counts for this law"
+      -- A known discrepancy stops at its first reproduction, before the property.
+      fmap jsString (lawReach (setMember "knownDiscrepancy" (JString "Review together") guarded) [] >>= member "reason")
+        `shouldBe` Just "reproduced by an example; the property did not run"
       lawReach plain [] `shouldBe` Nothing
     it "makes a passed law no generated case reached vacuous" $ do
       let (attempts, vacuous) = applyReach [passed "example.vacuity::law::accepted", passed "example.vacuity::law::plain"] [guarded, plain] [statistics "example.vacuity::an accepted offer" "{\"evaluated\": 105, \"held\": 0}"]

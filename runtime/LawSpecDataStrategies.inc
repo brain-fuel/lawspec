@@ -684,6 +684,40 @@ public final class LawSpecDataStrategies
         candidate, checked -> checked.value() != null || checked.error() != null, maxAttempts);
   }
 
+  private static final Map<String, long[]> DISCARDS = new ConcurrentHashMap<>();
+
+  private static final int DISCARD_REPORT_MINIMUM = 20;
+
+  /**
+   * Counts one draw a restricted type's filter saw and passes its verdict on. When most of at
+   * least DISCARD_REPORT_MINIMUM draws were discarded, it says so once for the type, on standard
+   * error, where a run's other generation warnings go: each discard is a retry that costs time and
+   * thins what the law sees. ref:DEC-nested-refinement-draws
+   */
+  private static boolean counted(String key, boolean accepted)
+  {
+    var counts = DISCARDS.computeIfAbsent(key, ignored -> new long[3]);
+    synchronized (counts)
+    {
+      counts[accepted ? 0 : 1]++;
+      long total = counts[0] + counts[1];
+      if (counts[2] == 0 && total >= DISCARD_REPORT_MINIMUM && counts[1] * 2 > total)
+      {
+        counts[2] = 1;
+        System.err.println(
+            "LawSpec: the restriction of "
+                + key
+                + " discarded "
+                + counts[1]
+                + " of "
+                + total
+                + " generated values; give the law an example of one or a generator that"
+                + " builds it directly.");
+      }
+    }
+    return accepted;
+  }
+
   private static <T> Generator<T> boundedFilter(
       Generator<T> source, Predicate<T> predicate, int maxAttempts)
   {
@@ -907,6 +941,30 @@ public final class LawSpecDataStrategies
       }
     }
 
+    private boolean ranged(LawSpecSchema.Field field)
+    {
+      return field.range() != null
+          && field.type() instanceof Named named
+          && schema.isScalar(named)
+          && field.range().low() >= Integer.MIN_VALUE
+          && field.range().high() <= Integer.MAX_VALUE;
+    }
+
+    /**
+     * An integer field drawn from the range its constructor's predicates leave it, rather than from
+     * the whole type to be filtered by them afterwards. The predicates still check every value the
+     * constructor builds. A range wider than a 32-bit draw is left to the type's own generator.
+     * ref:DEC-nested-refinement-draws
+     */
+    private Generator<Value> aimed(Named type, LawSpecSchema.Range range)
+    {
+      return Generator.integers((int) range.low(), (int) range.high())
+          .map(
+              number ->
+                  schema.validate(
+                      type, new Value(type.name(), java.math.BigInteger.valueOf(number)), bits));
+    }
+
     /** The generator at the largest budget, at most the one given, that has a value. */
     Generator<Value> within(Named type, int budget)
     {
@@ -1032,7 +1090,10 @@ public final class LawSpecDataStrategies
       var generator = candidates(type, budget);
       if (unchecked && !schema.isScalar(type) && !factories.containsKey(type.name()))
       {
-        generator = boundedFilter(generator, value -> accepted(type, value), maxAttempts);
+        var key = LawSpecSchema.key(type);
+        generator =
+            boundedFilter(
+                generator, value -> counted(key, accepted(type, value)), maxAttempts);
       }
       generators.put(request, generator);
       return generator;
@@ -1131,7 +1192,10 @@ public final class LawSpecDataStrategies
             {
               var fieldType = (Named) fields.get(i).type();
               int cost = budgets.get(i);
-              var child = within(fieldType, cost);
+              var child =
+                  ranged(fields.get(i))
+                      ? aimed(fieldType, fields.get(i).range())
+                      : within(fieldType, cost);
               // Keep empty and small sets observable as the structural budget
               // grows; deduplicating long lists otherwise saturates finite domains.
               if (type.name().equals("lawspec.collections::type::EqSet") && cost > 3)

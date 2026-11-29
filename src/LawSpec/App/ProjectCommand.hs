@@ -8,7 +8,7 @@
 -- parsers, yaml, typed-process and async) is not part of this build and does
 -- not build for wasm32-wasi. Every host ships a native Canon instead
 -- ('CanonTool': tools/build-canon.sh builds the executable and gathers
--- Rice's Tax's presets). Setting Canon up is ricestax@0.4.3's setup.mjs
+-- Rice's Tax's presets). Setting Canon up is ricestax@0.5.0's setup.mjs
 -- initialize(), done here over the host's files with the presets the host
 -- ships; the checks run the canon executable the CANON variable names or,
 -- without one, the Canon the host ships, where the legacy CLI ran the
@@ -45,7 +45,7 @@ import LawSpec.Manifest.EDN (writeManifest)
 
 -- | The ricestax release whose Canon setup project.mjs pins.
 canonSetupVersion :: String
-canonSetupVersion = "0.4.3"
+canonSetupVersion = "0.5.0"
 
 -- | The layers whose checks run in a native test suite.
 executionLayers :: [String]
@@ -175,9 +175,9 @@ missingCanon purpose =
 
 -- | The canon release the shipped executable is (tools/build-canon.sh).
 canonVersion :: String
-canonVersion = "0.2.3"
+canonVersion = "0.3.0"
 
--- | ricestax@0.4.3 setup.mjs initialize(root, names): the selected
+-- | ricestax@0.5.0 setup.mjs initialize(root, names): the selected
 -- languages' profiles from the presets' languages.json, the grammars,
 -- provenance.json and CANON-LICENSE copied into a staging folder that is
 -- renamed to .ricestax, and canon.yaml written beside it, exclusively. The
@@ -319,7 +319,7 @@ planCanon canonTool root = do
         _ -> pure (CanonRow (incomplete (missingCanon "Checking Canon")))
 
 -- | Run Canon: its version, compared with the one canon.yaml expects by
--- major and minor, then check (validate) or decisions (status).
+-- major and minor, then check --all (validate) or decisions (status).
 inspectCanon :: (Monad m) => FilePath -> [String] -> Maybe String -> Bool -> Command m Json
 inspectCanon root command expected validate = do
   version <- runTool root command ["version"]
@@ -342,7 +342,7 @@ inspectCanon root command expected validate = do
             )
         )
     else do
-      result <- runTool root command [if validate then "check" else "decisions"]
+      result <- runTool root command (if validate then ["check", "--all"] else ["decisions"])
       pure (setMember "version" (maybe JNull JString actual) result)
   where
     splitDots text = case break (== '.') text of

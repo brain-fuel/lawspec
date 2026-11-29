@@ -294,7 +294,7 @@ comparedParameters declarations = \identity -> maybe [] id (lookup identity fina
 
 isRecord :: Shape -> Bool
 isRecord s = case shapeCases s of
-  [c] -> not (null (caseFields c)) && caseWitnesses c == 0
+  [c] -> C.productDeclaration (shapeDeclaration s) && not (null (caseFields c)) && caseWitnesses c == 0
   _ -> False
 
 -- | The data types file and the codecs file.

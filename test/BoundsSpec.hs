@@ -1,8 +1,10 @@
 -- | Generators honour refinement bounds on every target.
-module BoundsSpec (test_generationStaysWithinRefinedBoundsOnEveryTarget) where
+module BoundsSpec (test_generationStaysWithinRefinedBoundsOnEveryTarget, test_constructorFieldsCarryTheirRanges) where
 
 import Data.List (isInfixOf)
 import Test.Hspec
+import qualified LawSpec.Core as C
+import LawSpec.Bounds (fieldRanges)
 import LawSpec.Common
 import LawSpec.CoreEmit (emitPlan)
 import LawSpec.Frontend (compileCore)
@@ -39,3 +41,30 @@ test_generationStaysWithinRefinedBoundsOnEveryTarget = describe "refinement boun
     , ("java", "integers(1, 1000)")
     , ("kotlin", "1..1000")
     , ("haskell", "1 1000") ]
+
+-- | The adopter's nested status: a wrapper bounded to 100..599 out of Int32.
+statuses :: String
+statuses = unlines
+  [ "unit example.statuses", ""
+  , "wrapper HttpStatus is Int32 where value >= 100 and value <= 599 end wrapper"
+  , "wrapper Floor is Int32 where value >= 7 end wrapper"
+  , "wrapper Name is Text where prelude.length value > 0 end wrapper"
+  , "type Plain is a record{ count :: Int32 label :: Text } end type"
+  , "end unit" ]
+
+rangesOf :: String -> Either [Diagnostic] [(String, [(Int, (Integer, Integer))])]
+rangesOf source = do
+  program <- compileCore 64 defaultGeneration [Source "statuses.lawspec" source]
+  pure [ (C.constructorName constructor, fieldRanges 64 constructor)
+       | declaration <- C.programDataDeclarations program
+       , constructor <- C.dataConstructors declaration
+       , C.constructorName constructor `elem` ["HttpStatus", "Floor", "Name", "Plain"] ]
+
+-- | A constructor's predicates bound its integer fields, intersected with the
+-- field type's own range; other fields draw as before.
+-- ref:DEC-nested-refinement-draws
+test_constructorFieldsCarryTheirRanges :: Spec
+test_constructorFieldsCarryTheirRanges = describe "constructor field ranges" $
+  it "reads the range a wrapper's restriction leaves its field" $
+    fmap (filter (not . null . snd)) (rangesOf statuses) `shouldBe`
+      Right [("HttpStatus", [(0, (100, 599))]), ("Floor", [(0, (7, 2147483647))])]

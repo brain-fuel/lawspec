@@ -288,7 +288,7 @@ fieldless :: DataDeclaration -> Bool
 fieldless d = not (null (dataConstructors d)) && all (null . constructorFields) (dataConstructors d)
 
 isProductType :: DataDeclaration -> Bool
-isProductType d = length (dataConstructors d) == 1 && not (fieldless d)
+isProductType d = productDeclaration d && not (fieldless d)
 
 -- | A type's Java form; boxed in generic positions.
 -- | Java type layout comes directly from checked type structure. Strings

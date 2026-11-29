@@ -15,7 +15,7 @@ where generated files go, and how LawSpec types appear in your code.
 | [`javascript`](javascript.md) | Node 22+, npm, ESM | fast-check 4.x, node:test | `npm test` |
 | [`typescript`](typescript.md) | Node 22+, npm, TypeScript 5.9.x, ESM | fast-check 4.x, node:test | `npm test` |
 | [`go`](go.md) | Go modules, Go 1.22–1.26 | Rapid >=1.2.0 <1.4.0, testing | `go test ./...` |
-| [`haskell`](haskell.md) | Stack, GHC 9.10, LTS 24.58 | Hspec 2.11, Hedgehog 1.5, hspec-hedgehog 0.3 | `stack test` |
+| [`haskell`](haskell.md) | Stack, GHC 9.14.1 over LTS 24.58 | Hspec 2.11, Hedgehog 1.5, hspec-hedgehog 0.3 | `stack test` |
 | [`kotlin`](kotlin.md) | JDK/JVM 25, Gradle 9.1–9.3, Kotlin 2.3.21 | Kotest 5.9.1 | `gradle test` |
 | [`rust`](rust.md) | Rust 1.85+, edition 2024, Cargo | Proptest 1.11.0 | `cargo test` |
 | [`erlang`](erlang.md) | OTP 29, Rebar3 3.27.1 | PropEr 1.5.0, EUnit | `rebar3 eunit` |
@@ -27,7 +27,7 @@ where generated files go, and how LawSpec types appear in your code.
 | [`clojure`](clojure.md) | JDK 25, Clojure CLI 1.12, deps.edn, over the Java model | test.check 1.1.3, clojure.test | `clojure -M:test` |
 | [`groovy`](groovy.md) | JDK 25, Gradle 9.1–9.3, Groovy 5.0, over the Java model | Spock 2.5, JetCheck 0.3.0 | `gradle test` |
 | [`swift`](swift.md) | Swift 6.2+, SwiftPM, macOS 26 for crypto | Swift Testing, LawSpec's property engine | `swift test` |
-| [`prolog`](../../reference/prolog.md) | SWI-Prolog 10+, Python 3.13+, Janus 1.5.3 | PLUnit over pytest 8.4.2 and Hypothesis 6.135.26 | `python lawspec_test.py` |
+| [`prolog`](../../reference/prolog.md) | SWI-Prolog 10+, Python 3.13+, Janus 1.5.3 | PLUnit over pytest 8.4.x and Hypothesis 6.135.26+ (6.x) | `python lawspec_test.py` |
 
 Exact version bounds are in [compatibility](../../reference/compatibility.md).
 

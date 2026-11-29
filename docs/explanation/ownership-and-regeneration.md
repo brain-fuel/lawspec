@@ -11,7 +11,9 @@ refuses to guess. ref:DEC-adapter-ownership
 
 ## Three kinds of file
 
-**Adapters are yours.** `generate` creates an adapter stub once per unit. From
+**Adapters are yours.** `generate` creates an adapter stub once for each unit that has something to adapt.
+For Python, a unit that declares no functions and owns no abilities (a built-in
+such as `lawspec.Text`, or a model-only unit) gets none. From
 then on the file belongs to you: implement it, or make it delegate to existing
 application code. Regeneration never rewrites it. If the specification changes
 the adapter's required signature, `generate` prints the new stub shape and you

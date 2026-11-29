@@ -8,7 +8,7 @@ title: Set up Python
 ## Requirements
 
 - Python 3.13 or later. The runtime checks recognize 3.13 and 3.14.
-- pytest 8.4.x and Hypothesis 6.x (6.135.26 or later).
+- pytest 8.4.x and Hypothesis 6.x (6.135.26 or later). The generated `pyproject.toml` asks for pytest `>=8.4.2,<8.5` and Hypothesis `>=6.135.26,<7`.
 
 ## Create the project
 
@@ -81,7 +81,7 @@ end type
 ```
 
 produces a generic `Tree` base with `TreeLeaf` and `TreeBranch` dataclasses. A
-product, a type with one constructor, is a single dataclass named after the
+product, a record or wrapper, is a single dataclass named after the
 type: `type Pair is Pair first :: Int8 second :: Int8 end` produces `Pair`.
 When names collide across units, the compiler qualifies them; the emitted
 declarations and adapter annotations are authoritative. Match on the variants

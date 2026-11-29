@@ -930,7 +930,7 @@ publicDoc env declarations d = do
       count c = length (constructorFields c)
   native <- Native.rustDataTypeWithParameters declarations nativeParams (Constructor (idText (dataId d)) [TypeArgument (TypeVariable p) | p <- dataParameters d])
   let base = takeWhile (/= '<') native
-      single = length variants == 1
+      single = productDeclaration d
       nativeOf c = if single then base else base ++ "::" ++ variant c
       nativeRecord c values = L.struct (nativeOf c) [(field f, v) | (f, v) <- zip (constructorFields c) values]
       typedOf c values

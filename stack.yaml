@@ -1,5 +1,24 @@
 snapshot:
   url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/lts/24/58.yaml
+# GHC 9.14.1 replaces the snapshot's 9.10.3, whose runtime can lose the
+# wakeup of a thread blocked on a black hole (GHC #26324) and hang a parallel
+# run; the WebAssembly core already builds with wasm32-wasi-ghc 9.14.1. No
+# Stackage snapshot ships 9.14 yet, so the boot packages 9.14 needs newer than
+# the snapshot's are extra-deps, at the versions wasm/cabal.project.freeze
+# pins, apart from directory, which 1.3.10.1 does not build natively. Cabal stays at 3.16: cabal-doctest 1.0.12 does not
+# build against 3.18. ref:DEC-ghc-9-14
+compiler: ghc-9.14.1
+allow-newer: true
+# GHC 9.14.1's float-inwards pass can miscompile: Core Lint reports a binder
+# whose type differs from its occurrence after Float inwards, and an adapter
+# read garbage at -O1. Turning the pass off, for every package including the
+# snapshot's, only changes where a binding is allocated, never a result.
+# ref:DEC-ghc-9-14
+ghc-options:
+  "$everything": -fno-float-in
+flags:
+  process:
+    os-string: true
 packages: [.]
 # The native build must render what the WebAssembly core renders, byte for
 # byte (tools/hosts.sh parity), so every library that shapes the compiler's
@@ -17,3 +36,7 @@ extra-deps:
   - tagged-0.8.10
   - transformers-compat-0.8
   - unordered-containers-0.2.21
+  - Cabal-3.16.0.0
+  - Cabal-syntax-3.16.0.0
+  - directory-1.3.11.0
+  - process-1.6.30.0

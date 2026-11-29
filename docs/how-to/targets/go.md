@@ -50,7 +50,7 @@ qualified by unit.
 
 ## Native representations
 
-A product, a type with one constructor, is a plain generic struct named after
+A product, a record or wrapper, is a plain generic struct named after
 the type, with exported fields. A sum becomes a sealed interface with named
 generic variant structs. For:
 

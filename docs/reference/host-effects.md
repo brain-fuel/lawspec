@@ -140,8 +140,8 @@ runs (ref:DEC-native-canon):
 
 `command` is an absolute program and any arguments that come before
 Canon's own (`version`, `check`, `decisions`); `presets` is the absolute
-directory of Rice's Tax 0.4.3's grammar presets, which `project init` and
-`adopt` copy into `.ricestax/` beside a new `canon.yaml`, as ricestax 0.4.3's
+directory of Rice's Tax 0.5.0's grammar presets, which `project init` and
+`adopt` copy into `.ricestax/` beside a new `canon.yaml`, as ricestax 0.5.0's
 `setup.mjs` did. `tools/build-canon.sh` builds the native executable and
 gathers the presets into one bundle directory, `<bundle>/canon` and
 `<bundle>/presets`. `lawspec-native` and the Go host (`lawspec.WithCanon`,

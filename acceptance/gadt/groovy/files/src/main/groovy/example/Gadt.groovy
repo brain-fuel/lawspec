@@ -8,9 +8,9 @@ import lawspec.data.Shown
 
 @groovy.transform.CompileStatic
 final class Gadt {
-  // Only the number cases implement Expr<Number>, so a number is one
+  // Only the number cases implement Expr<BigInteger>, so a number is one
   // of them.
-  static BigInteger evalNumber(Expr<Number> value0) {
+  static BigInteger evalNumber(Expr<BigInteger> value0) {
     if (value0 instanceof Expr.Plus plus) return evalNumber(plus.value().left()).add(evalNumber(plus.value().right()))
     new BigInteger(((Expr.Number) value0).value().toString())
   }
@@ -21,12 +21,12 @@ final class Gadt {
     ((Expr.Truth) value0).value()
   }
 
-  static Pair<Number, Boolean> evalPair(Expr<Pair<Number, Boolean>> value0) {
-    var both = (Expr.Both<Number, Boolean>) value0
+  static Pair<BigInteger, Boolean> evalPair(Expr<Pair<BigInteger, Boolean>> value0) {
+    var both = (Expr.Both<BigInteger, Boolean>) value0
     new Pair<>(evalNumber(both.value().first()), evalTruth(both.value().second()))
   }
 
-  static Expr<Number> fold(Expr<Number> value0) {
+  static Expr<BigInteger> fold(Expr<BigInteger> value0) {
     return new Expr.Number(evalNumber(value0))
   }
 

@@ -98,8 +98,12 @@ scalarEmitWithSourceRoot sourceRoot nativeGenerators minify declarations definit
       bitsConstant = if not (null constants)
         then (if hasData then "\n" else "\n\n") ++ intercalate "\n" constants ++ (if hasData then "\n\n" else "\n") else ""
       body = bitsConstant ++ dataHelpers ++ rest
-  pure [Artifact stubPath stub "user" "source",Artifact testPath (finish (pythonHeader body ++ body)) "generated" "test"]
+  -- A unit with nothing to adapt (a built-in with no functions, a model-only
+  -- unit) gets no stub, as the test imports the adapter only when there is
+  -- one. A stub already on disk stays the user's. ref:DEC-adapter-ownership
+  pure ([Artifact stubPath stub "user" "source" | hasAdapter] ++ [Artifact testPath (finish (pythonHeader body ++ body)) "generated" "test"])
   where
+    hasAdapter = not (null adapterFunctions && null (ownAbilities u))
     finish content = reverse (dropWhile (== '\n') (reverse content)) ++ "\n"
     adapterFunctions = [(C.declarationName d,C.declarationType d) | d <- C.unitDeclarations u, C.declarationId d `notElem` map fst definitions]
     hasData = (nativeGenerators || not (null definitions) || not (null declarations) || any (usesData . snd) (functions u) ||
@@ -123,7 +127,7 @@ scalarEmitWithSourceRoot sourceRoot nativeGenerators minify declarations definit
         ["from hypothesis import " ++ intercalate ", " hypothesis | not (null hypothesis)] ++
         ["from hypothesis import seed as _lawspec_seed" | used "_lawspec_seed"] ++
         ["from hypothesis.database import DirectoryBasedExampleDatabase" | used "DirectoryBasedExampleDatabase"] ++
-        ["import " ++ unitName u ++ " as impl" | not (null adapterFunctions && null (ownAbilities u)), used "impl"] ++
+        ["import " ++ unitName u ++ " as impl" | hasAdapter, used "impl"] ++
         ["import " ++ PythonAbilities.moduleName u ++ " as _abilities" | unitAbilityPieces u, used "_abilities"] ++
         ["import lawspec_harness as _harness" | hasHarness, used "_harness"])
     dataImports = if hasData then "import builtins as _builtins\nimport lawspec_data as data\nimport lawspec_schema as _schema\n" else ""
@@ -162,7 +166,7 @@ scalarEmitWithSourceRoot sourceRoot nativeGenerators minify declarations definit
       _ | n `elem` ["Unit","Null","Undefined"] -> "ls.Absence"
       _ -> "ls.Raw"
     native _ = "ls.Presence"
-    stub = "# User-owned LawSpec adapter.\n" ++ dataImports ++ "import lawspec_runtime as ls\n" ++ (if not (null adapterFunctions && null (ownAbilities u)) then "\n\n" else "") ++ intercalate "\n\n" (map stubFn adapterFunctions ++ map productionStub (ownAbilities u))
+    stub = "# User-owned LawSpec adapter.\n" ++ dataImports ++ "import lawspec_runtime as ls\n" ++ (if hasAdapter then "\n\n" else "") ++ intercalate "\n\n" (map stubFn adapterFunctions ++ map productionStub (ownAbilities u))
     -- Each ability's production handler is written by hand, like an adapter.
     productionStub ability = either error id (PythonAbilities.productionStub declarations ability)
     nativeArg ty | usesData ty = native ty

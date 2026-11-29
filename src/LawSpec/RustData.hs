@@ -170,7 +170,7 @@ emitRustData layout declarations = do
           parameterNames = map snd parameters
           owner = C.idText (C.dataId declaration)
           variants = C.dataConstructors declaration
-          product = length variants == 1
+          product = C.productDeclaration declaration
           -- A product is a struct named after its type; its constructor
           -- path is Self rather than Self::Tag.
           path tag = if product then "Self" else "Self::" ++ tag

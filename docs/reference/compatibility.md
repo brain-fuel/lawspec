@@ -78,7 +78,7 @@ unknown, prerelease, missing and out-of-range versions.
 | | `@types/node` | 22.x |
 | Go | Go | 1.22–1.26 |
 | | Rapid | >=1.2.0 <1.4.0 (new projects use 1.3.0) |
-| Haskell | GHC | 9.10 (Stack `lts-24.58`) |
+| Haskell | GHC | 9.14 (Stack `lts-24.58` with `compiler: ghc-9.14.1`) |
 | | hspec | 2.11 |
 | | hedgehog | 1.5 |
 | | hspec-hedgehog | 0.3.0.0 |
@@ -271,12 +271,12 @@ When `init` creates a scaffold, it pins:
 | Target | Pinned |
 | --- | --- |
 | Java | release 25 (21 with `init --release 21`), JetCheck 0.3.0, JUnit Jupiter 5.14.0, compiler plugin 3.14.1, Surefire 3.5.4 |
-| Python | `requires-python = ">=3.13"`, pytest 8.4.2, Hypothesis 6.135.26, setuptools 80.9.0 |
+| Python | `requires-python = ">=3.13"`, pytest `>=8.4.2,<8.5`, Hypothesis `>=6.135.26,<7` (ranges, not exact pins), setuptools 80.9.0 |
 | Prolog | Python scaffold pins plus janus-swi 1.5.3; the selected interpreter loads SWI-Prolog |
 | JavaScript | fast-check 4.10.2 |
 | TypeScript | fast-check 4.10.2, TypeScript 5.9.3, `@types/node` 22.20.4 |
 | Go | `go 1.25.0`, Rapid v1.3.0 |
-| Haskell | `lts-24.58`; hspec, hedgehog, hspec-hedgehog, hspec-discover, containers, mtl |
+| Haskell | `lts-24.58` with GHC 9.14.1, extra-deps `directory` and `process`; hspec, hedgehog, hspec-hedgehog, hspec-discover, containers, mtl |
 | Kotlin | Kotlin plugin 2.3.21, `jvmToolchain(25)`, Kotest 5.9.1 |
 | Rust | edition 2024, `rust-version = "1.85"`, proptest 1.11.0, num-bigint 0.4.8, num-rational 0.4.2, num-complex 0.4.6, num-traits 0.2.19 |
 | Erlang | OTP 29 profile, PropEr 1.5.0, LawSpec EUnit reporter |

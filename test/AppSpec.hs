@@ -323,6 +323,17 @@ spec = describe "the application port" $ do
       let (outcome, world) = run ["doctor"] (goProject "v1.3.0") {worldEnvironment = [("PATH", "/nowhere")]}
       outcome `shouldBe` Completed 1
       out world `shouldSatisfy` ("go: go was not found on PATH; searched /nowhere; install Go or add its directory to PATH\n" `isPrefixOf`)
+    it "blames a missing working directory, not the tool, when the target root does not exist" $ do
+      let base = goProject "v1.3.0"
+          unrooted = base {worldFiles = M.delete "/p/go" (worldFiles base), worldPrograms = [program | program@(path, _) <- worldPrograms base, path /= "/bin/go"]}
+          (outcome, world) = run ["doctor"] unrooted
+      outcome `shouldBe` Completed 1
+      out world `shouldSatisfy` ("go: the working directory /p/go does not exist (the target root may not have been created yet), so go could not be started\n" `isPrefixOf`)
+    it "keeps the spawn message when the working directory exists" $ do
+      let base = goProject "v1.3.0"
+          (outcome, world) = run ["doctor"] base {worldPrograms = [program | program@(path, _) <- worldPrograms base, path /= "/bin/go"]}
+      outcome `shouldBe` Completed 1
+      out world `shouldSatisfy` ("go: spawn go ENOENT\n" `isPrefixOf`)
     it "removes the cache folders its probe created" $ do
       let (outcome, world) = run ["doctor"] (component ":targets [{:language :yaml :root \"yaml\"}]")
       (outcome, out world) `shouldBe` (Completed 0, "yaml: generation ready\ncompiler cache: ready (/p/.lawspec/cache; deepest entry 71 characters)\n")

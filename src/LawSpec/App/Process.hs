@@ -275,9 +275,11 @@ runProcesses specs = do
             let deadline = case (((\ms -> now + ms * 1000) <$> launchTimeout spec), sessionLimit) of
                   (Just own, Just limit) -> Just (min own limit)
                   (own, limit) -> maybe limit Just own
-            pure $ case handle of
-              Left problem -> failed now (spawnFailure spec program problem)
-              Right h -> Live (Just h) (Run Nothing Nothing B.empty B.empty False False 0 B.empty) now deadline False 0 B.empty False
+            case handle of
+              Left problem -> do
+                message <- spawnFailure spec program problem
+                pure (failed now message)
+              Right h -> pure (Live (Just h) (Run Nothing Nothing B.empty B.empty False False 0 B.empty) now deadline False 0 B.empty False)
   finished <- loop started
   pure (map liveRun finished)
   where
@@ -361,11 +363,21 @@ goOutput line = case parseJson (fromUtf8 line) of
       _ -> Nothing
 
 -- | spawn.mjs's message for a process that could not start.
-spawnFailure :: Launch -> FilePath -> HostError -> String
+--
+-- A host reports NotFound for a missing working directory as it does for a
+-- missing program, so the directory is checked before the message blames
+-- the command.
+spawnFailure :: (Monad m) => Launch -> FilePath -> HostError -> Command m String
 spawnFailure spec program problem = case errorKind problem of
-  NotFound -> "spawn " ++ launchCommand spec ++ " ENOENT"
-  PermissionDenied -> "spawn " ++ program ++ " EACCES"
-  _ -> errorMessage problem
+  NotFound -> do
+    directory <- effectOr (Stat Follow (launchDirectory spec))
+    pure $ case directory of
+      Left missing
+        | errorKind missing == NotFound ->
+            "the working directory " ++ launchDirectory spec ++ " does not exist (the target root may not have been created yet), so " ++ launchCommand spec ++ " could not be started"
+      _ -> "spawn " ++ launchCommand spec ++ " ENOENT"
+  PermissionDenied -> pure ("spawn " ++ program ++ " EACCES")
+  _ -> pure (errorMessage problem)
 
 -- | execFile's error message for a process that failed: "Command failed:
 -- <command and arguments>" and its standard error.

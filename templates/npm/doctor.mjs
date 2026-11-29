@@ -327,7 +327,7 @@ export async function doctor(target, root, plannedArtifacts = [])
         /^2\.11\./.test(versions.hspec) &&
           /^1\./.test(versions.hedgehog) &&
           /^0\.3\./.test(versions['hspec-hedgehog']),
-        'Unsupported Hspec/Hedgehog combination; use lts-24.58',
+        'Unsupported Hspec/Hedgehog combination; use lts-24.58 with GHC 9.14.1',
       );
       const entry = await readFile(path.join(root, testDir, 'Spec.hs'), 'utf8');
       requireThat(

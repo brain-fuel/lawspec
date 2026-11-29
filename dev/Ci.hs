@@ -1264,6 +1264,10 @@ targetSteps target =
   -- and one only the law's example meets; a mutant without either value is
   -- refused. ref:DEC-structural-size-budget ref:DEC-never-pass-vacuously
   [ step (target ++ "-nested-refinements") (acceptance ["nested-refinements", target]) ] ++
+  -- A wrapper bounded inside two sums is drawn within its range on the JVM
+  -- schema runtime. ref:DEC-nested-refinement-draws
+  [ step (target ++ "-nested-refinement-draws") (acceptance ["nested-refinement-draws", target])
+  | target `elem` ["java", "groovy", "clojure"] ] ++
   -- The kept-values store: a run records a value of a restricted type, the
   -- next reads and uses it, a stored value that no longer meets the
   -- restriction is dropped, the cap holds, and kept-values 0 keeps nothing;

@@ -15,9 +15,9 @@
 // runs the one its platform jar carries, and the npm CLI, which finds no
 // @goforgedev/canon-<platform> package in the checkout, the ricestax package
 // (its route on a platform with no native Canon). Every Canon then has to
-// answer as ricestax@0.4.3's does, up to canon's patch version: Rice's Tax
+// answer as ricestax@0.5.0's does, up to canon's patch version: Rice's Tax
 // accepts any patch of its canon's minor (DEC-canon-patch-compatibility), so
-// the bundle's canon may be a later 0.2.x than the one ricestax embeds.
+// the bundle's canon may be a later 0.3.x than the one ricestax embeds.
 // --only (or LAWSPEC_PARITY_ONLY) selects cases by name: a comma-separated
 // list of patterns, each a glob over the whole name (* any run of
 // characters, ? one) or, without either, a prefix of it. --jobs (or
@@ -1719,7 +1719,7 @@ const cases = [
       },
     },
   ],
-  // Canon's setup: ricestax@0.4.3's presets, from the Canon each host
+  // Canon's setup: ricestax@0.5.0's presets, from the Canon each host
   // ships, copied into .ricestax/ beside canon.yaml and the empty ledgers;
   // the languages chosen, repeated or unknown; then Canon's own checks of
   // the project it set up.

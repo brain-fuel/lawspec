@@ -6,6 +6,85 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-11-28
+
+### Changed
+
+- **Haskell projects:** `lawspec init --target haskell` writes a `stack.yaml`
+  that builds with GHC 9.14.1 over LTS 24.58: `compiler: ghc-9.14.1`,
+  `allow-newer: true`, and `directory` and `process` (with its `os-string`
+  flag) as extra-deps, since no Stackage snapshot ships 9.14 yet. `lawspec
+  doctor` accepts GHC 9.14. On 9.10.3 the runtime could lose the wakeup of a
+  thread blocked on a black hole (GHC #26324) and hang a parallel test run. An
+  existing project on 9.10 keeps working until it runs `doctor`, which asks
+  for 9.14. The `stack.yaml` also sets `ghc-options: "$everything":
+  -fno-float-in`: 9.14.1's float-inwards pass can miscompile (Core Lint
+  reports a binder and its occurrence with different types), and an adapter
+  read garbage at `-O1`. The flag changes where a binding is allocated, never
+  a result; keep it while the project is on 9.14.1.
+- LawSpec, its native compilers and Canon bundles are built with GHC 9.14.1
+  (the Linux toolchain image uses its Alpine 3.22 bindists). The WebAssembly
+  core already used 9.14.1. Both build every package with `-fno-float-in`.
+- **Canon:** every host ships canon 0.3.0 with Rice's Tax 0.5.0's grammar
+  presets (were canon 0.2.6 and Rice's Tax 0.4.3). The npm package's optional
+  `ricestax`, and the one the core downloads for a host with no native Canon
+  (the Go host on Windows), are 0.5.0. `lawspec project validate` runs `canon
+  check --all`, the whole project, since canon 0.3.0's `check` reports only
+  what changed since the last release tag. A project whose `canon.yaml` names
+  canon 0.2 is reported incomplete until it names 0.3.
+- For contributors, LawSpec checks its canonical format with canon 0.3.0.
+  `make canon` (and the CI `canon` step) reports what changed since the last
+  release tag, and `make canon-all` checks the whole repository. A file not
+  yet committed is reported, informationally, instead of failing the step, and
+  `make canon-diff` (or `lawspec-dev canon check --base <rev>`, `--staged`,
+  `--unstaged`) reports the findings on what changed from any other base.
+- **Breaking (Java, Kotlin):** `Integer` is `java.math.BigInteger` at every
+  native boundary: arguments, results, list elements at any depth and record
+  fields. Results and record fields were `java.lang.Number`, so an adapter
+  received `List<BigInteger>` and had to return `List<List<Number>>`. Change
+  an adapter's `Number` result or field to `BigInteger`.
+  ref:DEC-jvm-integer-biginteger
+- **Breaking (every target):** a `one of` type with a single case keeps its
+  case. `type TransformFailure is one of | TransformFailed of type Text end
+  type` is a sealed interface with the case record `TransformFailed` in Java,
+  as with two cases, instead of `record TransformFailure(String value)`; the
+  other targets keep the case the same way. Records and wrappers are
+  unchanged. Code that built the collapsed type now names the case:
+  `new TransformFailure.TransformFailed(...)`. ref:DEC-one-case-sums
+- The Python scaffold's `pyproject.toml` asks for pytest `>=8.4.2,<8.5` and
+  Hypothesis `>=6.135.26,<7` instead of exact pins, the ranges that
+  `lawspec doctor` already accepts. An adopter reported that the exact pins
+  clashed with their other dependencies. The acceptance environment stays on
+  the exact releases it was verified with.
+
+### Fixed
+
+- `generate`, `init` and `doctor` reported `spawn mvn ENOENT` or
+  `spawn python3 ENOENT` when a target's root directory did not exist yet,
+  because hosts report a missing working directory the same way as a missing
+  program. An adopter reported it. The message now names the missing working
+  directory and says the target root may not have been created; a command that
+  is really missing keeps the existing message.
+- LawSpec wrote an empty Python adapter stub for every unit, including
+  built-in units such as `lawspec.Text` and `lawspec.Matchers` and units that
+  declare no functions, such as a model-only unit. An adopter reported the
+  noise. Python now writes a stub only for a unit that declares functions or
+  owns abilities, which are the units whose generated test imports an adapter.
+  A stub already on disk stays yours and is never deleted.
+- Java, Groovy and Clojure draw a restricted integer nested in a constructor
+  within the range its predicates allow, instead of drawing the whole type and
+  filtering. The compiler derives each field's range and the Java schema
+  carries it; the predicates still check every value. An adopter saw a law
+  over a 100..599 status wrapper two sums below the input take 181 s on 0.34.0;
+  0.36 runs it in under a second on every target tried, and the aimed draw
+  reaches the status in nearly every case. A restricted type whose filter
+  discards most of at least 20 generated values is now reported once on
+  standard error (Java only). ref:DEC-nested-refinement-draws
+- `lawspec test` says why a known discrepancy has no reach: `reach unknown
+  (reproduced by an example; the property did not run)`, instead of saying
+  the run recorded no counts. A known discrepancy's run stops at its first
+  reproduction, and examples run before the property.
+
 ## [0.36.5] - 2026-11-27
 
 ### Added

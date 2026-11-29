@@ -608,9 +608,10 @@ canon reads the grammars of a canon checkout. Build one, then point
 `CANON_HOME` at it:
 
 ```sh
-git clone --branch v0.2.6 https://github.com/brain-fuel/canon && (cd canon && stack build)
+git clone --branch v0.3.0 https://github.com/brain-fuel/canon && (cd canon && stack build)
 export CANON_HOME=$PWD/canon
-make canon                                  # canon check
+make canon                                  # canon check: what changed since the last release
+make canon-all                              # the whole repository
 make canon-diff                             # only what changed since main; BASE=<rev> for another
 stack run lawspec-dev -- canon check --staged     # only what the next commit carries
 stack run lawspec-dev -- canon ingest       # record new material as pending
@@ -619,7 +620,8 @@ stack run lawspec-dev -- canon vet          # list what needs a verdict
 
 `lawspec-dev canon` links `.canon` to the checkout, whose grammars
 `canon.yaml` names, and runs its binary (or `CANON`, if set). The complete
-check runs `canon check` as its `canon` step, and skips it with a message when
+check runs `canon check`, which reports what changed since the last release
+tag, as its `canon` step, and skips it with a message when
 `CANON_HOME` is not set. ref:DEC-canon-from-a-checkout `canon.yaml` names under
 `canon` the canon version the vetting files were written with; use a checkout
 of that version. A file not yet committed is reported as such, informationally,

@@ -7,7 +7,7 @@ title: Set up Haskell
 
 ## Requirements
 
-- Stack with the `lts-24.58` snapshot (GHC 9.10).
+- Stack with the `lts-24.58` snapshot and GHC 9.14.1 as its compiler.
 - Test dependencies: hspec 2.11, hedgehog 1.5, hspec-hedgehog 0.3 and
   hspec-discover.
 - `text` and `bytestring` as direct dependencies of the component that compiles
@@ -23,7 +23,14 @@ stack test
 
 In a directory without build files, `init` creates:
 
-- `stack.yaml` with `snapshot: lts-24.58`;
+- `stack.yaml` with `snapshot: lts-24.58` and `compiler: ghc-9.14.1`. No
+  Stackage snapshot ships GHC 9.14 yet, so it sets `allow-newer: true` and
+  lists the boot packages 9.14 needs newer than the snapshot's, `directory`
+  and `process` (with its `os-string` flag), as extra-deps. GHC 9.10.3's
+  runtime could hang a parallel test run (GHC #26324). It also turns off
+  9.14.1's float-inwards optimization for every package
+  (`ghc-options: "$everything": -fno-float-in`), because that pass can
+  miscompile; this changes where a binding is allocated, never a result;
 - `package.yaml` with a library in `src` depending on `base`, `text` and
   `bytestring`, and a `laws` test suite in `test` depending on hspec, hedgehog,
   hspec-hedgehog, containers and mtl, with the `hspec-discover` build tool;
@@ -31,7 +38,7 @@ In a directory without build files, `init` creates:
 
 The generated test component uses `-O0` to keep deeply composed Hedgehog
 generators practical to compile. Adapters and checked-definition libraries use
-the project's optimization settings. See [GHC's optimization controls](https://downloads.haskell.org/ghc/9.10.3/docs/users_guide/using-optimisation.html).
+the project's optimization settings. See [GHC's optimization controls](https://downloads.haskell.org/ghc/9.14.1/docs/users_guide/using-optimisation.html).
 
 Run `stack build --test --no-run-tests` once before `doctor`. It resolves the
 snapshot and generates the Cabal file through Hpack. `doctor` reads that file

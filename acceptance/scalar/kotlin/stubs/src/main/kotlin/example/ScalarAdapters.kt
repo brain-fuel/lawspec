@@ -22,7 +22,7 @@ object ScalarAdapters {
     ): lawspec.runtime.LawSpecRuntime.Complex = TODO("echoComplex")
 
     // successor :: (Int8 -> Integer) — scalar_adapters.lawspec:7
-    fun successor(int8_1: kotlin.Byte): Number = TODO("successor")
+    fun successor(int8_1: kotlin.Byte): java.math.BigInteger = TODO("successor")
 
     // narrow :: (Int8 -> Int8) — scalar_adapters.lawspec:8
     fun narrow(int8_1: kotlin.Byte): kotlin.Byte = TODO("narrow")

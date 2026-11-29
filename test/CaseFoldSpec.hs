@@ -83,9 +83,9 @@ test_caseFold = describe "pinned full default Unicode case folding" $ do
       "function found (x :: Text) -> Bool is x `textContains` \"a\" end function\n") `shouldBe` False
     let compiled content = compileCoreCanonical 64 defaultGeneration [Source "own.lawspec" ("unit own\n\n" ++ content ++ "end unit\n")]
         units = either (const []) (map (C.idText . C.unitId) . C.programUnits)
-    units (compiled (own ++ "law folded is definition: caseFold \"BRM\" = \"BRM\" end definition end law\n"))
+    units (compiled (own ++ "law folded is definition: caseFold \"ABC\" = \"ABC\" end definition end law\n"))
       `shouldSatisfy` (\names -> "own" `elem` names && "lawspec.text" `notElem` names)
-    units (compiled (own ++ "law folded is definition: prelude.caseFold \"BRM\" = \"brm\" and caseFold \"BRM\" = \"BRM\" end definition end law\n"))
+    units (compiled (own ++ "law folded is definition: prelude.caseFold \"ABC\" = \"abc\" and caseFold \"ABC\" = \"ABC\" end definition end law\n"))
       `shouldSatisfy` (elem "lawspec.text")
   it "checks expansions, supplementary code points, default I, identity and no normalization" $ do
     let cases = [("Straße Σς ﬃ İ I 𐐀", "strasse σσ ffi i\x307 i 𐐨"),

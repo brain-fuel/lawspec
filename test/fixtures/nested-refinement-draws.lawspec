@@ -1,0 +1,50 @@
+unit example.nested_refinement_draws
+
+-- An adopter's report: a status code restricted to 100..599 out of Int32,
+-- nested two sums below the law's input, once drew near its whole Int32 range
+-- and filtered the restriction afterwards, so almost every draw was discarded.
+wrapper HttpStatus is Int32 where value >= 100 and value <= 599 end wrapper
+
+type CallFailure is one of
+  | ResponseStatus of type HttpStatus
+  | RequestFailed
+  | Unexpected
+end type
+
+type CsuCallFailure is one of
+  | WebClientFailure of type CallFailure
+  | TimedOut
+end type
+
+function describe (failure :: CallFailure) -> Integer is
+  first matching case of failure:
+    when ResponseStatus status then valueOfHttpStatus status
+    when RequestFailed then 0
+    when Unexpected then 0
+  end case
+end function
+
+function wrap (failure :: CsuCallFailure) -> Integer is
+  first matching case of failure:
+    when WebClientFailure inner then describe inner
+    when TimedOut then 0
+  end case
+end function
+
+function retag (failure :: CsuCallFailure) -> CsuCallFailure is
+  first matching case of failure:
+    when WebClientFailure inner then WebClientFailure inner
+    when TimedOut then TimedOut
+  end case
+end function
+
+-- Equivalence law: rebuilding a failure leaves what it reports unchanged. It
+-- names no constant, so nothing seeds the nested status but the generator.
+law "|a rebuilt failure reports the same status| is
+  definition:
+    for all (failure :: CsuCallFailure) =>
+      wrap (retag failure) = wrap failure
+    end for all
+  end definition
+end law
+end unit

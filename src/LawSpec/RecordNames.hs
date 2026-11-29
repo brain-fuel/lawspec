@@ -41,7 +41,7 @@ recordDisplayNamesWith contexts declarations = assign M.empty taken0 records
         , f <- C.constructorFields c, r <- recordsIn (C.binderType f)
         , not (isStructuralRecord d) ] ++
         [ (C.Id r, pascal (C.dataName d) ++ pascal (C.binderName f))
-        | not (isStructuralRecord d), length (C.dataConstructors d) == 1
+        | not (isStructuralRecord d), C.productDeclaration d
         , c <- C.dataConstructors d, f <- C.constructorFields c, r <- recordsIn (C.binderType f) ]
       | d <- declarations ] ++
       concat [ [ (C.Id r, pascal function ++ pascal parameter) | (parameter, ty) <- parameters, r <- recordsIn ty ] ++

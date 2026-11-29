@@ -158,10 +158,10 @@ planReason (FetchRicestax _ _ why) = why
 -- package, and its npm tarball's SHA-256 (the registry's bytes, as for the
 -- native packages).
 ricestaxVersion :: String
-ricestaxVersion = "0.4.3"
+ricestaxVersion = "0.5.0"
 
 ricestaxDigest :: String
-ricestaxDigest = "7ef05d46ccba746b22abe7c16cb39be45e04e0ddcf16e93cc6caac87a9993c84"
+ricestaxDigest = "45e4df092e9aad271a8a2dfd667df26a650671604710a52f425740c7dda3155e"
 
 -- | The tarball URL npm gives the unscoped package's version.
 ricestaxPackageUrl :: String -> String

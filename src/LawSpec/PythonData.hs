@@ -164,8 +164,10 @@ emitPythonDataWithProfile bits layout declarations = do
               , D.hardline <> suite (D.text "def unmasked_repr(self)")
                   (D.text "\"\"\"Every field as it is, the masked ones too: never for a log.\"\"\"" <> D.hardline <> rendering False) ]
         pure (D.text ("@_dataclasses.dataclass(frozen=True, slots=True, eq=False" ++ (if null masks then "" else ", repr=False") ++ ")") <> D.hardline <>
-          suite (D.text "class " <> application native classArgs <>
-            (if isProduct declaration then mempty else D.text "(" <> application name baseArgs <> D.text ")"))
+          -- A long base list breaks inside its parentheses, as ruff formats it.
+          suite (D.group (D.text "class " <> application native classArgs <>
+            (if isProduct declaration then mempty else
+              D.text "(" <> D.nest 4 (D.softbreak <> application name baseArgs) <> D.softbreak <> D.text ")")))
             (if null fields' then D.text "pass" else D.joinWith D.hardline (fields' ++ renderings)))
       -- A product is a single dataclass named after its type.
       pure ([base | not (isProduct declaration)] ++ variants)

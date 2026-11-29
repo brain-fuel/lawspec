@@ -61,7 +61,7 @@ call `ParsePort.render(...)`.
 
 ## Native representations
 
-A product, a type with one constructor, is a `final case class` named after the
+A product, a record or wrapper, is a `final case class` named after the
 type. A sum is an `enum`: a case without fields is a singleton, and a case with
 fields takes the enum's type parameters. For:
 

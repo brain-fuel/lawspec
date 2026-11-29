@@ -14,19 +14,19 @@ it, so git records who signed.
 
 ## Set up once
 
-Rice's Tax and canon must be one canon minor version: Rice's Tax 0.4.3 is
-built against canon 0.2.3 and accepts any canon 0.2.x, and `canon.yaml` names
-0.2.6 under `canon`. Check out canon at that version (tag `v0.2.6`) and Rice's
-Tax beside it, where its
+Rice's Tax and canon must be one canon minor version: Rice's Tax 0.5.0 is
+built against canon 0.3.0 and accepts any canon 0.3.x, and `canon.yaml` names
+0.3.0 under `canon`. Check out canon at that version (tag `v0.3.0`) and Rice's
+Tax 0.5.0 beside it, where its
 `stack.yaml` expects `../canon`, build both, and point the two variables at
 them:
 
 ```sh
-git clone --branch v0.2.6 https://github.com/brain-fuel/canon && (cd canon && stack build)
-git clone https://github.com/brain-fuel/ricestax && (cd ricestax && stack build)
+git clone --branch v0.3.0 https://github.com/brain-fuel/canon && (cd canon && stack build)
+git clone --branch v0.5.0 https://github.com/brain-fuel/ricestax && (cd ricestax && stack build)
 export CANON_HOME=$PWD/canon
 export RICESTAX_HOME=$PWD/ricestax
-stack run lawspec-dev -- canon version   # canon 0.2.6
+stack run lawspec-dev -- canon version   # canon 0.3.0
 ```
 
 `lawspec-dev tax` links `.canon` to `CANON_HOME`, as `lawspec-dev canon`
@@ -96,7 +96,8 @@ committed is reported as unsigned.
 
 ```sh
 make audit               # Rice's Tax: pending, owed under exemptions, unsigned
-make canon               # canon check: the same pending set, as the release checks it
+make canon               # canon check: what changed since the last release, as the release checks it
+make canon-all           # canon check --all: every finding in the repository
 ```
 
 `make audit` prints canon's pending count and what is still owed under

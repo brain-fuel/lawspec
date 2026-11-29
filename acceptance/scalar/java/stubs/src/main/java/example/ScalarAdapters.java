@@ -37,7 +37,7 @@ public final class ScalarAdapters
   }
 
   // successor :: (Int8 -> Integer) — scalar_adapters.lawspec:7
-  public static Number successor(byte int8_1)
+  public static java.math.BigInteger successor(byte int8_1)
   {
     throw new UnsupportedOperationException("successor -> Integer");
   }

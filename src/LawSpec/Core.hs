@@ -121,6 +121,29 @@ newtype Masking = Masking [(String, Mask)]
 dataMasking :: DataDeclaration -> [(String, Mask)]
 dataMasking declaration = let Masking fields = dataMasks declaration in fields
 
+-- | A record or a wrapper: its one constructor bears the type's own name,
+-- so targets declare it as one product. A `one of` with a single case is
+-- still a sum, and targets keep its case. The type's own name is read from
+-- its identity, because a target may display the type under another name.
+-- ref:DEC-one-case-sums
+productDeclaration :: DataDeclaration -> Bool
+productDeclaration declaration = case dataConstructors declaration of
+  [constructor] ->
+    dataStructural declaration /= Nothing
+      || constructorName constructor == lastSegment (idText (dataId declaration))
+      -- The built-in collections (Set, KeyVal, Queue and so on) are declared
+      -- with one hidden constructor and are each target's native collection.
+      || take (length collections) (idText (dataId declaration)) == collections
+  _ -> False
+  where
+    collections = "lawspec.collections::type::"
+    lastSegment text = case breakSegment text of
+      (_, rest@(_ : _)) -> lastSegment rest
+      (segment, []) -> segment
+    breakSegment (':' : ':' : rest) = ([], rest)
+    breakSegment (c : rest) = let (segment, after) = breakSegment rest in (c : segment, after)
+    breakSegment [] = ([], [])
+
 -- | How a masked field is shown.
 data Mask = MaskHidden | MaskLast Integer | MaskEmail
   -- A keyed hash: by the named algorithm, or by the default one.

@@ -1,0 +1,6 @@
+{
+  "languageProfile": "1.0-rc.2",
+  "verification": {"layers": ["property", "examples"]},
+  "specs": ["test/fixtures/nested-refinement-draws.lawspec"],
+  "seeds": [20261118]
+}

@@ -50,8 +50,22 @@ public final class LawSpecSchema
     }
   }
 
-  public record Field(String name, TypeRef type)
+  /**
+   * The inclusive range a constructor's predicates leave an integer field. The Builder draws the
+   * field from it rather than from the whole type, so that a narrow restriction need not discard
+   * nearly every draw. ref:DEC-nested-refinement-draws
+   */
+  public record Range(long low, long high)
   {
+  }
+
+  /** A field; a null range leaves its draws to the whole type. */
+  public record Field(String name, TypeRef type, Range range)
+  {
+    public Field(String name, TypeRef type)
+    {
+      this(name, type, null);
+    }
   }
 
   @FunctionalInterface
@@ -521,7 +535,8 @@ public final class LawSpecSchema
       }
       known.set(index, parseWitness(keys.get(k)));
     }
-    return fields.stream().map(field -> new Field(field.name(), substitute(field.type(), known)))
+    return fields.stream()
+        .map(field -> new Field(field.name(), substitute(field.type(), known), field.range()))
         .toList();
   }
 
@@ -707,7 +722,10 @@ public final class LawSpecSchema
                 "constructor " + tag + " is not a value of " + key(type));
           }
           return constructor.fields().stream()
-              .map(field -> new Field(field.name(), substitute(field.type(), arguments))).toList();
+              .map(
+                  field ->
+                      new Field(field.name(), substitute(field.type(), arguments), field.range()))
+              .toList();
         }
       }
     }

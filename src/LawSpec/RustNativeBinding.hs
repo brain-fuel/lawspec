@@ -148,7 +148,7 @@ emitConversions declarations plan = do
         tag <- rustReference (NativeRef [C.constructorName variant])
         nativeTag <- rustReference (resolvedNativeConstructor constructor)
         -- A product's canonical form is a struct, so its path has no variant.
-        let canonicalTag = if length (C.dataConstructors declaration) == 1 then canonicalName else canonicalName ++ "::" ++ tag
+        let canonicalTag = if C.productDeclaration declaration then canonicalName else canonicalName ++ "::" ++ tag
             fields = resolvedFields constructor
         case resolvedFieldLayout constructor of
           Just tree->emitLayoutBranch env parameters declaration constructor outward canonicalTag nativeTag tree

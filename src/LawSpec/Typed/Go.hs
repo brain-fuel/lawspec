@@ -271,7 +271,7 @@ fieldless :: DataDeclaration -> Bool
 fieldless d = not (null (dataConstructors d)) && all (null . constructorFields) (dataConstructors d)
 
 isProductType :: DataDeclaration -> Bool
-isProductType d = length (dataConstructors d) == 1 && not (fieldless d)
+isProductType d = productDeclaration d && not (fieldless d)
 
 goType :: Env -> Type -> Either String String
 goType env = goTypeP env []

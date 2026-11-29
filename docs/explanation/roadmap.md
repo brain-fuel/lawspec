@@ -289,6 +289,16 @@ legacy Node CLI and its modules leave the package, and host parity compares
 every host with the native CLI. Each host ships a native Canon (canon 0.2.5
 with Rice's Tax 0.4.3); the Go host downloads and verifies its platform's.
 
+### 0.37: exact native types from adopter feedback
+
+An adopter's Java pipeline on 0.34.0 reported native shapes that did not say
+what the specification said. In 0.37 `Integer` is `BigInteger` in every Java
+and Kotlin position, a `one of` with a single case keeps its case on every
+target, and a restricted integer nested in a constructor is drawn within its
+range on the Java runtime. Both shape changes break existing adapters, so they
+ship as a minor release. See `DEC-jvm-integer-biginteger`,
+`DEC-one-case-sums` and `DEC-nested-refinement-draws`.
+
 ### Later: instances and capabilities written by a program
 
 After 0.35, a program may declare its own type an instance of a built-in

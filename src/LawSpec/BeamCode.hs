@@ -324,7 +324,7 @@ dataNames declarations = do
         then snake (C.idText identity) else n) | (identity,n) <- shorts]
       types = [(identity, if n `elem` builtinTypes then qualified identity n else n) | (identity,n) <- tagNames]
       qualified identity n = if snake (C.idText identity) == n then n ++ "_type" else snake (C.idText identity)
-      constructors = [(C.constructorId c, if length (C.dataConstructors d) == 1 then n
+      constructors = [(C.constructorId c, if C.productDeclaration d then n
         else n ++ "_" ++ snake (C.constructorName c))
         | d <- declarations, Just n <- [lookup (C.dataId d) tagNames], c <- C.dataConstructors d]
       duplicates xs = [n | n <- nub (map snd xs), length (filter ((== n) . snd) xs) > 1]
